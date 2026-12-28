@@ -1,43 +1,864 @@
 <!DOCTYPE html>
-<html>
+<html lang="id">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DHYRA Download Origin PoC</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sky Anomaly & Kinematic Tracker (Tanpa Kamera)</title>
   <style>
-    .button {
-      background-color: #4CAF50;
-      border: none;
-      color: white;
-      padding: 15px 32px;
-      text-align: center;
-      text-decoration: none;
-      display: inline-block;
-      font-size: 16px;
-      margin: 4px 2px;
+    :root {
+      --bg: #070b12;
+      --panel: #0e1624;
+      --panel-2: #131f33;
+      --border: #223452;
+      --text: #e6eefc;
+      --muted: #8fa3c4;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --anom: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.05rem;
+      letter-spacing: 0.02em;
+    }
+
+    header .sub {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button, select, input[type="number"] {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 0.82rem;
+    }
+
+    button {
       cursor: pointer;
+      font-weight: 600;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:hover {
+      border-color: var(--accent);
+      background: #182842;
+    }
+
+    button.primary {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #fff;
+    }
+
+    button.danger {
+      background: #991b1b;
+      border-color: #ef4444;
+      color: #fff;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 14px;
+      padding: 14px;
+      max-width: 1440px;
+      margin: 0 auto;
+    }
+
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+
+    .card-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    canvas {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 8px;
+      background: #050910;
+      border: 1px solid #192840;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    @media (max-width: 640px) {
+      .stats { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .stat {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+
+    .stat .k { font-size: 0.72rem; color: var(--muted); }
+    .stat .v { font-size: 1.05rem; font-weight: 700; margin-top: 2px; }
+
+    .threshold-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 0.74rem;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+
+    .field input { width: 100%; }
+
+    .table-wrap {
+      max-height: 360px;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.78rem;
+    }
+
+    th, td {
+      padding: 7px 8px;
+      border-bottom: 1px solid #18253b;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      background: var(--panel-2);
+      color: var(--muted);
+      z-index: 1;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 700;
+    }
+
+    .badge-ok { background: rgba(34, 197, 94, 0.16); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.35); }
+    .badge-warn { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .badge-anom { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.45); }
+
+    .detail-box {
+      margin-top: 10px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 0.8rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      white-space: pre-wrap;
+      max-height: 210px;
+      overflow: auto;
+    }
+
+    .note {
+      margin-top: 10px;
+      font-size: 0.76rem;
+      color: var(--muted);
     }
   </style>
 </head>
 <body>
+  <header>
+    <div>
+      <h1>SKY ANOMALY & KINEMATIC DETECTOR (NO-CAMERA ENGINE)</h1>
+      <div class="sub">Deteksi anomali gerak objek langit berbasis kinematika (kecepatan, percepatan g, sudut belok, altitude) &amp; telemetri JSON</div>
+    </div>
+    <div class="controls">
+      <button id="btnToggle" class="primary">Pause</button>
+      <button id="btnInject" class="danger">Inject Anomali</button>
+      <button id="btnExportJson">Export JSON</button>
+      <button id="btnExportCsv">Export CSV</button>
+      <label style="font-size:0.8rem; color:var(--muted);">
+        Import JSON:
+        <input id="fileImport" type="file" accept=".json,application/json" style="display:none;" />
+        <button type="button" id="btnImportTrigger">Pilih File</button>
+      </label>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="card">
+      <div class="card-title">
+        <span>Radar Langit &amp; Lintasan Vektor</span>
+        <span id="clockLabel" style="color:var(--text); font-family:monospace;">T+00:00.0s</span>
+      </div>
+      <canvas id="radarCanvas" width="760" height="460"></canvas>
+
+      <div class="stats">
+        <div class="stat">
+          <div class="k">Target Aktif</div>
+          <div class="v" id="statTargets">0</div>
+        </div>
+        <div class="stat">
+          <div class="k">Status Anomali</div>
+          <div class="v" id="statAnomalies" style="color:var(--anom);">0</div>
+        </div>
+        <div class="stat">
+          <div class="k">Kecepatan Maks (m/s)</div>
+          <div class="v" id="statMaxSpeed">0.0</div>
+        </div>
+        <div class="stat">
+          <div class="k">G-Force Puncak</div>
+          <div class="v" id="statMaxG">0.00 g</div>
+        </div>
+      </div>
+
+      <div class="note">
+        <strong>Catatan:</strong> Merah = Anomali Kinematika (skor &ge; ambang), Kuning = Pantau/Transisi, Hijau = Pola Gerak Normal. Klik baris target di tabel untuk inspeksi telemetri detail.
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">
+        <span>Parameter Deteksi &amp; Log Target</span>
+        <select id="filterStatus">
+          <option value="ALL">Semua Target</option>
+          <option value="ANOMALY">Hanya Anomali</option>
+          <option value="WATCH">Hanya Watch</option>
+          <option value="NORMAL">Hanya Normal</option>
+        </select>
+      </div>
+
+      <div class="threshold-grid">
+        <div class="field">
+          <label for="thSpeed">Ambang Kecepatan (m/s)</label>
+          <input id="thSpeed" type="number" value="420" min="50" max="5000" step="10" />
+        </div>
+        <div class="field">
+          <label for="thAccel">Ambang Percepatan (g)</label>
+          <input id="thAccel" type="number" value="6.5" min="1" max="100" step="0.5" />
+        </div>
+        <div class="field">
+          <label for="thTurn">Ambang Sudut Belok (&deg;/s)</label>
+          <input id="thTurn" type="number" value="45" min="5" max="360" step="5" />
+        </div>
+        <div class="field">
+          <label for="thScore">Ambang Skor Anomali (0-100)</label>
+          <input id="thScore" type="number" value="60" min="10" max="100" step="5" />
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Kelas</th>
+              <th>Alt (m)</th>
+              <th>Speed (m/s)</th>
+              <th>G-Load</th>
+              <th>Skor</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="targetTableBody"></tbody>
+        </table>
+      </div>
+
+      <div class="detail-box" id="detailBox">Pilih target pada tabel untuk melihat detail vektor, riwayat anomali, dan alasan skor.</div>
+    </section>
+  </main>
+
   <script>
-    function a() {
-      // Open the initial page in a named window.
-      window.open('https://google.com', 'x');
+    (() => {
+      const G_CONST = 9.80665;
+      const canvas = document.getElementById("radarCanvas");
+      const ctx = canvas.getContext("2d");
 
-      // Navigate that same named window to the test download after 5 seconds.
-      setTimeout(function () {
-        window.open('http://cnfdnfial-ops.github.io/spoof/dummy.exe', 'x');
-      }, 5000);
-    }
+      const ui = {
+        btnToggle: document.getElementById("btnToggle"),
+        btnInject: document.getElementById("btnInject"),
+        btnExportJson: document.getElementById("btnExportJson"),
+        btnExportCsv: document.getElementById("btnExportCsv"),
+        btnImportTrigger: document.getElementById("btnImportTrigger"),
+        fileImport: document.getElementById("fileImport"),
+        filterStatus: document.getElementById("filterStatus"),
+        thSpeed: document.getElementById("thSpeed"),
+        thAccel: document.getElementById("thAccel"),
+        thTurn: document.getElementById("thTurn"),
+        thScore: document.getElementById("thScore"),
+        clockLabel: document.getElementById("clockLabel"),
+        statTargets: document.getElementById("statTargets"),
+        statAnomalies: document.getElementById("statAnomalies"),
+        statMaxSpeed: document.getElementById("statMaxSpeed"),
+        statMaxG: document.getElementById("statMaxG"),
+        targetTableBody: document.getElementById("targetTableBody"),
+        detailBox: document.getElementById("detailBox")
+      };
+
+      let running = true;
+      let simTime = 0;
+      let lastFrameMs = performance.now();
+      let selectedId = null;
+      let externalQueue = [];
+
+      // Koordinat lokal radar: x, y (meter dari pusat stasiun), z = altitude (meter)
+      const targets = new Map();
+
+      function createInitialTargets() {
+        const seed = [
+          { id: "TRK-101", label: "Balloon/Weather", x: -4500, y: 2200, z: 14500, vx: 14, vy: 5, vz: 0.4, mode: "NORMAL" },
+          { id: "TRK-102", label: "Commercial-Est", x: 6200, y: -3800, z: 9800, vx: -165, vy: 95, vz: 0, mode: "NORMAL" },
+          { id: "TRK-103", label: "UAV-Survey", x: 1200, y: 4100, z: 1600, vx: -28, vy: -22, vz: 2.5, mode: "NORMAL" },
+          { id: "TRK-104", label: "Unclassified-A", x: -2400, y: -2900, z: 7400, vx: 85, vy: 60, vz: 12, mode: "ANOMALOUS_BURST" }
+        ];
+
+        for (const s of seed) {
+          targets.set(s.id, {
+            id: s.id,
+            label: s.label,
+            x: s.x,
+            y: s.y,
+            z: s.z,
+            vx: s.vx,
+            vy: s.vy,
+            vz: s.vz,
+            speed: Math.hypot(s.vx, s.vy, s.vz),
+            accelMag: 0,
+            gLoad: 0,
+            turnRateDeg: 0,
+            anomalyScore: 0,
+            status: "NORMAL",
+            reasons: [],
+            mode: s.mode,
+            modeTimer: 3 + Math.random() * 5,
+            history: []
+          });
+        }
+        selectedId = "TRK-104";
+      }
+
+      function getThresholds() {
+        return {
+          speed: Math.max(1, Number(ui.thSpeed.value) || 420),
+          accelG: Math.max(0.1, Number(ui.thAccel.value) || 6.5),
+          turnDeg: Math.max(1, Number(ui.thTurn.value) || 45),
+          score: Math.max(1, Math.min(100, Number(ui.thScore.value) || 60))
+        };
+      }
+
+      function angleDiffDeg(a, b) {
+        let diff = ((b - a + 540) % 360) - 180;
+        return Math.abs(diff);
+      }
+
+      function stepTarget(t, dt, th) {
+        // Jika ada data telemetri eksternal terantre untuk target ini, terapkan langsung
+        const extIdx = externalQueue.findIndex((item) => item.id === t.id);
+        let prevVx = t.vx;
+        let prevVy = t.vy;
+        let prevVz = t.vz;
+        let prevSpeed = Math.hypot(prevVx, prevVy, prevVz);
+        let prevHeading = (Math.atan2(prevVy, prevVx) * 180) / Math.PI;
+
+        if (extIdx !== -1) {
+          const pkt = externalQueue.splice(extIdx, 1)[0];
+          const pDt = Math.max(0.05, Number(pkt.dt) || dt);
+          if (typeof pkt.vx === "number" && typeof pkt.vy === "number") {
+            t.vx = pkt.vx;
+            t.vy = pkt.vy;
+            t.vz = typeof pkt.vz === "number" ? pkt.vz : t.vz;
+            t.x += t.vx * pDt;
+            t.y += t.vy * pDt;
+            t.z = Math.max(0, t.z + t.vz * pDt);
+          } else if (typeof pkt.x === "number" && typeof pkt.y === "number") {
+            t.vx = (pkt.x - t.x) / pDt;
+            t.vy = (pkt.y - t.y) / pDt;
+            t.vz = typeof pkt.z === "number" ? (pkt.z - t.z) / pDt : t.vz;
+            t.x = pkt.x;
+            t.y = pkt.y;
+            t.z = Math.max(0, typeof pkt.z === "number" ? pkt.z : t.z);
+          }
+          if (pkt.label) t.label = pkt.label;
+          dt = pDt;
+        } else {
+          // Model pergerakan sintetis untuk simulasi tanpa kamera
+          t.modeTimer -= dt;
+          if (t.modeTimer <= 0) {
+            if (t.mode === "ANOMALOUS_BURST") {
+              t.mode = Math.random() < 0.65 ? "NORMAL" : "ANOMALOUS_BURST";
+            } else {
+              t.mode = Math.random() < 0.25 ? "ANOMALOUS_BURST" : "NORMAL";
+            }
+            t.modeTimer = 2.5 + Math.random() * 6;
+          }
+
+          if (t.mode === "ANOMALOUS_BURST") {
+            // Lompatan vektor / manuver tajam / percepatan tinggi
+            const burstAngle = (Math.random() - 0.5) * Math.PI * 1.1;
+            const cosA = Math.cos(burstAngle);
+            const sinA = Math.sin(burstAngle);
+            const boost = 1.45 + Math.random() * 1.35;
+            const nvx = (t.vx * cosA - t.vy * sinA) * boost;
+            const nvy = (t.vx * sinA + t.vy * cosA) * boost;
+            const nvz = (Math.random() - 0.45) * 140;
+
+            // Interpolasi cepat agar percepatan terukur realistis per frame
+            const blend = Math.min(1, dt * 8);
+            t.vx += (nvx - t.vx) * blend;
+            t.vy += (nvy - t.vy) * blend;
+            t.vz += (nvz - t.vz) * blend;
+          } else {
+            // Gerak mulus dengan sedikit drift
+            const jitter = 0.04;
+            t.vx += (Math.random() - 0.5) * jitter * 40 * dt;
+            t.vy += (Math.random() - 0.5) * jitter * 40 * dt;
+            t.vz += (Math.random() - 0.5) * 4 * dt;
+
+            // Batasi kecepatan normal agar tidak menyentuh ambang secara tidak sengaja
+            const currSpd = Math.hypot(t.vx, t.vy, t.vz);
+            const maxNorm = Math.min(240, th.speed * 0.65);
+            if (currSpd > maxNorm && currSpd > 0) {
+              const scale = maxNorm / currSpd;
+              t.vx *= scale;
+              t.vy *= scale;
+              t.vz *= scale;
+            }
+          }
+
+          t.x += t.vx * dt;
+          t.y += t.vy * dt;
+          t.z = Math.max(100, Math.min(45000, t.z + t.vz * dt));
+
+          // Pantulkan batas area radar 12 km agar tetap dalam jangkauan pantau
+          const maxRange = 11500;
+          if (Math.abs(t.x) > maxRange) {
+            t.x = Math.sign(t.x) * maxRange;
+            t.vx *= -0.8;
+          }
+          if (Math.abs(t.y) > maxRange) {
+            t.y = Math.sign(t.y) * maxRange;
+            t.vy *= -0.8;
+          }
+        }
+
+        // Hitung metrik kinematika
+        const speed = Math.hypot(t.vx, t.vy, t.vz);
+        const ax = (t.vx - prevVx) / dt;
+        const ay = (t.vy - prevVy) / dt;
+        const az = (t.vz - prevVz) / dt;
+        const accelMag = Math.hypot(ax, ay, az);
+        const gLoad = accelMag / G_CONST;
+
+        const heading = (Math.atan2(t.vy, t.vx) * 180) / Math.PI;
+        const turnRateDeg = speed > 5 && prevSpeed > 5 ? angleDiffDeg(prevHeading, heading) / dt : 0;
+
+        // Skoring anomali (0 - 100)
+        const reasons = [];
+        let score = 0;
+
+        if (speed > th.speed) {
+          const ratio = Math.min(2, speed / th.speed);
+          score += Math.min(40, Math.round((ratio - 0.75) * 35));
+          reasons.push(`Kecepatan ${speed.toFixed(1)} m/s > ambang ${th.speed} m/s`);
+        }
+
+        if (gLoad > th.accelG) {
+          const ratio = Math.min(2.5, gLoad / th.accelG);
+          score += Math.min(40, Math.round((ratio - 0.75) * 32));
+          reasons.push(`Percepatan ${gLoad.toFixed(2)} g > ambang ${th.accelG} g`);
+        }
+
+        if (turnRateDeg > th.turnDeg) {
+          const ratio = Math.min(2.5, turnRateDeg / th.turnDeg);
+          score += Math.min(30, Math.round((ratio - 0.75) * 24));
+          reasons.push(`Sudut belok ${turnRateDeg.toFixed(1)} deg/s > ambang ${th.turnDeg} deg/s`);
+        }
+
+        // Perubahan ketinggian vertikal tajam
+        if (Math.abs(t.vz) > 65) {
+          score += 15;
+          reasons.push(`Ketinggian berubah vertikal ${t.vz.toFixed(1)} m/s`);
+        }
+
+        score = Math.max(0, Math.min(100, score));
+
+        let status = "NORMAL";
+        if (score >= th.score) {
+          status = "ANOMALY";
+        } else if (score >= Math.max(25, th.score * 0.55)) {
+          status = "WATCH";
+        }
+
+        t.speed = speed;
+        t.accelMag = accelMag;
+        t.gLoad = gLoad;
+        t.turnRateDeg = turnRateDeg;
+        t.anomalyScore = score;
+        t.status = status;
+        t.reasons = reasons;
+
+        t.history.push({ x: t.x, y: t.y, z: t.z, status });
+        if (t.history.length > 55) t.history.shift();
+      }
+
+      function drawRadar() {
+        const w = canvas.width;
+        const h = canvas.height;
+        const cx = w / 2;
+        const cy = h / 2;
+        const maxRadiusPx = Math.min(w, h) * 0.44;
+        const maxRangeMeters = 12000;
+        const scale = maxRadiusPx / maxRangeMeters;
+
+        ctx.clearRect(0, 0, w, h);
+
+        // Lingkaran jarak radar
+        ctx.strokeStyle = "#182942";
+        ctx.lineWidth = 1;
+        for (let rFrac of [0.25, 0.5, 0.75, 1]) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, maxRadiusPx * rFrac, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = "#5d7499";
+          ctx.font = "11px monospace";
+          ctx.fillText(`${Math.round((maxRangeMeters * rFrac) / 1000)}km`, cx + 6, cy - maxRadiusPx * rFrac + 12);
+        }
+
+        // Garis sumbu N-S-E-W
+        ctx.beginPath();
+        ctx.moveTo(cx - maxRadiusPx, cy);
+        ctx.lineTo(cx + maxRadiusPx, cy);
+        ctx.moveTo(cx, cy - maxRadiusPx);
+        ctx.lineTo(cx, cy + maxRadiusPx);
+        ctx.stroke();
+
+        // Garis sapuan radar
+        const sweepAngle = (simTime * 1.1) % (Math.PI * 2);
+        const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, maxRadiusPx);
+        grad.addColorStop(0, "rgba(56, 189, 248, 0.14)");
+        grad.addColorStop(1, "rgba(56, 189, 248, 0.0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, maxRadiusPx, sweepAngle - 0.35, sweepAngle);
+        ctx.closePath();
+        ctx.fill();
+
+        // Gambar jejak dan posisi target
+        for (const t of targets.values()) {
+          const px = cx + t.x * scale;
+          const py = cy - t.y * scale;
+
+          const color =
+            t.status === "ANOMALY" ? "#ef4444" :
+            t.status === "WATCH" ? "#f59e0b" : "#22c55e";
+
+          // Jejak lintasan
+          if (t.history.length > 1) {
+            ctx.beginPath();
+            t.history.forEach((pt, idx) => {
+              const hx = cx + pt.x * scale;
+              const hy = cy - pt.y * scale;
+              if (idx === 0) ctx.moveTo(hx, hy);
+              else ctx.lineTo(hx, hy);
+            });
+            ctx.strokeStyle = color;
+            ctx.globalAlpha = 0.55;
+            ctx.lineWidth = t.id === selectedId ? 2.5 : 1.5;
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+          }
+
+          // Vektor kecepatan
+          const vScale = 0.18;
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(px + t.vx * vScale, py - t.vy * vScale);
+          ctx.strokeStyle = "#38bdf8";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          // Lingkaran target
+          ctx.beginPath();
+          ctx.arc(px, py, t.id === selectedId ? 8 : 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.fill();
+
+          if (t.id === selectedId) {
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+
+          // Label ID
+          ctx.fillStyle = "#e6eefc";
+          ctx.font = "11px monospace";
+          ctx.fillText(`${t.id} (${Math.round(t.z)}m)`, px + 9, py - 4);
+        }
+      }
+
+      function renderUI() {
+        const filter = ui.filterStatus.value;
+        const allTargets = Array.from(targets.values());
+        const anomalies = allTargets.filter((t) => t.status === "ANOMALY");
+        const maxSpeed = allTargets.reduce((m, t) => Math.max(m, t.speed), 0);
+        const maxG = allTargets.reduce((m, t) => Math.max(m, t.gLoad), 0);
+
+        ui.clockLabel.textContent = `T+${simTime.toFixed(1)}s`;
+        ui.statTargets.textContent = String(allTargets.length);
+        ui.statAnomalies.textContent = String(anomalies.length);
+        ui.statMaxSpeed.textContent = maxSpeed.toFixed(1);
+        ui.statMaxG.textContent = `${maxG.toFixed(2)} g`;
+
+        const visible = allTargets.filter((t) => filter === "ALL" || t.status === filter);
+        ui.targetTableBody.innerHTML = "";
+
+        for (const t of visible) {
+          const tr = document.createElement("tr");
+          if (t.id === selectedId) tr.style.background = "rgba(56, 189, 248, 0.12)";
+          tr.style.cursor = "pointer";
+          tr.addEventListener("click", () => {
+            selectedId = t.id;
+            renderUI();
+          });
+
+          const badgeClass =
+            t.status === "ANOMALY" ? "badge-anom" :
+            t.status === "WATCH" ? "badge-warn" : "badge-ok";
+
+          tr.innerHTML = `
+            <td><strong>${t.id}</strong></td>
+            <td>${t.label}</td>
+            <td>${Math.round(t.z)}</td>
+            <td>${t.speed.toFixed(1)}</td>
+            <td>${t.gLoad.toFixed(2)}g</td>
+            <td><strong>${t.anomalyScore}</strong></td>
+            <td><span class="badge ${badgeClass}">${t.status}</span></td>
+          `;
+          ui.targetTableBody.appendChild(tr);
+        }
+
+        const sel = targets.get(selectedId) || visible[0];
+        if (sel) {
+          ui.detailBox.textContent = JSON.stringify({
+            id: sel.id,
+            kelas: sel.label,
+            status: sel.status,
+            skor_anomali: sel.anomalyScore,
+            posisi_m: { x: Math.round(sel.x), y: Math.round(sel.y), altitude_z: Math.round(sel.z) },
+            kecepatan_ms: { vx: Number(sel.vx.toFixed(2)), vy: Number(sel.vy.toFixed(2)), vz: Number(sel.vz.toFixed(2)), total: Number(sel.speed.toFixed(2)) },
+            percepatan_g: Number(sel.gLoad.toFixed(3)),
+            sudut_belok_deg_per_s: Number(sel.turnRateDeg.toFixed(2)),
+            alasan_deteksi: sel.reasons.length ? sel.reasons : ["Dalam batas kinematika normal"]
+          }, null, 2);
+        } else {
+          ui.detailBox.textContent = "Tidak ada target yang cocok dengan filter.";
+        }
+      }
+
+      function injectAnomaly() {
+        const idx = targets.size + 101;
+        const id = `TRK-${idx}`;
+        const newTarget = {
+          id,
+          label: "Unknown-HighG",
+          x: (Math.random() - 0.5) * 9000,
+          y: (Math.random() - 0.5) * 9000,
+          z: 4000 + Math.random() * 15000,
+          vx: 320,
+          vy: 240,
+          vz: 85,
+          speed: 0,
+          accelMag: 0,
+          gLoad: 0,
+          turnRateDeg: 0,
+          anomalyScore: 0,
+          status: "NORMAL",
+          reasons: [],
+          mode: "ANOMALOUS_BURST",
+          modeTimer: 4.5,
+          history: []
+        };
+        targets.set(id, newTarget);
+        selectedId = id;
+        renderUI();
+      }
+
+      function downloadFile(filename, content, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      ui.btnToggle.addEventListener("click", () => {
+        running = !running;
+        ui.btnToggle.textContent = running ? "Pause" : "Resume";
+        lastFrameMs = performance.now();
+      });
+
+      ui.btnInject.addEventListener("click", injectAnomaly);
+      ui.filterStatus.addEventListener("change", renderUI);
+
+      ui.btnExportJson.addEventListener("click", () => {
+        const payload = {
+          exported_at: new Date().toISOString(),
+          sim_time_s: Number(simTime.toFixed(2)),
+          thresholds: getThresholds(),
+          targets: Array.from(targets.values()).map(({ history, ...rest }) => rest)
+        };
+        downloadFile("sky-anomaly-telemetry.json", JSON.stringify(payload, null, 2), "application/json");
+      });
+
+      ui.btnExportCsv.addEventListener("click", () => {
+        const rows = ["id,label,status,anomaly_score,x_m,y_m,alt_m,speed_ms,g_load,turn_deg_s"];
+        for (const t of targets.values()) {
+          rows.push([
+            t.id,
+            `"${t.label.replace(/"/g, '""')}"`,
+            t.status,
+            t.anomalyScore,
+            t.x.toFixed(1),
+            t.y.toFixed(1),
+            t.z.toFixed(1),
+            t.speed.toFixed(2),
+            t.gLoad.toFixed(3),
+            t.turnRateDeg.toFixed(2)
+          ].join(","));
+        }
+        downloadFile("sky-anomaly-telemetry.csv", rows.join("\n"), "text/csv");
+      });
+
+      ui.btnImportTrigger.addEventListener("click", () => ui.fileImport.click());
+      ui.fileImport.addEventListener("change", async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed.targets) ? parsed.targets : [];
+          for (const item of list) {
+            if (!item || !item.id) continue;
+            if (!targets.has(item.id)) {
+              targets.set(item.id, {
+                id: item.id,
+                label: item.label || "External-Feed",
+                x: Number(item.x) || 0,
+                y: Number(item.y) || 0,
+                z: Number(item.z) || 5000,
+                vx: Number(item.vx) || 0,
+                vy: Number(item.vy) || 0,
+                vz: Number(item.vz) || 0,
+                speed: 0,
+                accelMag: 0,
+                gLoad: 0,
+                turnRateDeg: 0,
+                anomalyScore: 0,
+                status: "NORMAL",
+                reasons: [],
+                mode: "NORMAL",
+                modeTimer: 3,
+                history: []
+              });
+            }
+            externalQueue.push(item);
+          }
+          renderUI();
+        } catch (err) {
+          alert("Format JSON tidak valid: " + err.message);
+        } finally {
+          e.target.value = "";
+        }
+      });
+
+      function tick(nowMs) {
+        const rawDt = (nowMs - lastFrameMs) / 1000;
+        lastFrameMs = nowMs;
+        const dt = Math.min(0.25, Math.max(0.016, rawDt));
+
+        if (running) {
+          simTime += dt;
+          const th = getThresholds();
+          for (const t of targets.values()) {
+            stepTarget(t, dt, th);
+          }
+          drawRadar();
+          renderUI();
+        }
+
+        requestAnimationFrame(tick);
+      }
+
+      createInitialTargets();
+      drawRadar();
+      renderUI();
+      requestAnimationFrame(tick);
+    })();
   </script>
-
-  <center>
-    <input
-      type="button"
-      class="button"
-      value="Download From Original Site"
-      onclick="a()">
-  </center>
 </body>
 </html>
