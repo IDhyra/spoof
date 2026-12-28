@@ -1,842 +1,189 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#080512">
-  <title>Night Drive Camera</title>
-  <style>
-    :root { color-scheme: dark; }
-    * { box-sizing: border-box; }
-    html, body { width: 100%; height: 100%; min-height: 100%; margin: 0; overflow: hidden; background: #05040c; overscroll-behavior: none; }
-    body { font-family: system-ui, sans-serif; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
-    #stage { position: fixed; inset: 0; width: 100%; height: 100vh; height: 100dvh; min-height: -webkit-fill-available; overflow: hidden; background: #080512; }
-    #output { display: block; width: 100%; height: 100%; object-fit: fill; }
-    .dock {
-      position: absolute; z-index: 5; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 18px);
-      transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
-      padding: 9px; border: 1px solid #c4a7ff35; border-radius: 18px;
-      background: #090713a8; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
-      box-shadow: 0 8px 38px #0009, 0 0 30px #7c39ff18;
-    }
-    .action {
-      width: 48px; height: 48px; padding: 0; display: grid; place-items: center;
-      color: #f5eaff; background: linear-gradient(145deg, #24133fdd, #0c1b39ee);
-      border: 1px solid #8c69d85c; border-radius: 14px; cursor: pointer;
-      transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
-    }
-    .action:hover:not(:disabled) { transform: translateY(-2px); border-color: #8eeaff; box-shadow: 0 0 22px #8b4dff55; }
-    .action:active:not(:disabled) { transform: scale(.96); }
-    .action:disabled { opacity: .34; cursor: not-allowed; }
-    .action svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-    #startAction { color: #fff; background: linear-gradient(145deg, #7136b9, #155eae); border-color: #a47affaa; }
-    #startAction svg { fill: currentColor; stroke: none; }
-    @media (max-width: 560px) {
-      .dock { bottom: calc(env(safe-area-inset-bottom) + 16px); gap: 8px; padding: 8px; border-radius: 17px; }
-      .action { width: 48px; height: 48px; border-radius: 14px; }
-    }
-    @media (orientation: landscape) and (max-height: 500px) {
-      .dock { left: auto; right: calc(env(safe-area-inset-right) + 14px); bottom: 50%; transform: translateY(50%); flex-direction: column; }
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pesawat di atas Indonesia</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root{--bg:#070b12;--panel:#0e1624;--field:#131f33;--line:#223452;--text:#e6eefc;--muted:#8fa3c4;--accent:#38bdf8}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:grid;grid-template:auto 1fr/1fr 480px;background:var(--bg);color:var(--text);font:13px/1.45 system-ui,sans-serif}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:16px;margin:0}
+#state{color:var(--muted)}
+#state.err{color:#f87171}
+#map{min-height:0}
+aside{display:flex;flex-direction:column;gap:8px;padding:10px;min-height:0;overflow:auto;border-left:1px solid var(--line)}
+input,select,button{background:var(--field);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font:inherit}
+a{color:var(--accent)}
+.row{display:flex;gap:6px}
+.row input{flex:1;min-width:0}
+.list{flex:1;min-height:180px;overflow:auto;border:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{padding:5px 7px;text-align:right;border-bottom:1px solid #18253b}
+th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
+th{position:sticky;top:0;background:var(--field)}
+tbody tr{cursor:pointer}
+tr.sel{background:#16395c}
+tr.emg{color:#f87171}
+dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:0}
+dt{color:var(--muted)}
+dd{margin:0}
+@media(max-width:900px){body{grid-template:auto 60vh auto/1fr}aside{border:0;overflow:visible}.list{max-height:50vh}}
+</style>
 </head>
 <body>
-  <main id="stage">
-    <canvas id="output"></canvas>
-    <div class="dock">
-      <button class="action" id="startAction" aria-label="Mulai kamera">
-        <svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>
-      </button>
-      <button class="action" id="stopAction" aria-label="Hentikan kamera" disabled>
-        <svg viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/></svg>
-      </button>
-      <button class="action" id="switchAction" aria-label="Ganti kamera" disabled>
-        <svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.7-2L20 12M4 12l2.7 5a7 7 0 0 0 11.7-2"/></svg>
-      </button>
-      <button class="action" id="photoAction" aria-label="Ambil foto" disabled>
-        <svg viewBox="0 0 24 24"><path d="M4 8.5h3l1.5-2h7l1.5 2h3v10H4z"/><circle cx="12" cy="13.5" r="3.3"/></svg>
-      </button>
-    </div>
-  </main>
+<header>
+  <h1>Pesawat di atas Indonesia</h1>
+  <b id="count"></b>
+  <span id="state">Menghubungkan…</span>
+</header>
+<div id="map"></div>
+<aside>
+  <div class="row">
+    <input id="q" placeholder="Cari callsign, registrasi, tipe, hex">
+    <select id="f">
+      <option value="all">Semua</option>
+      <option value="air">Di udara</option>
+      <option value="gnd">Di darat</option>
+      <option value="mil">Militer</option>
+      <option value="emg">Darurat</option>
+    </select>
+  </div>
+  <div class="list"><table>
+    <thead><tr><th>Callsign</th><th>Tipe</th><th>Alt (ft)</th><th>GS (kt)</th><th>Arah</th><th>Usia</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+  <div id="detail"></div>
+  <div class="row"><button id="csv">Unduh CSV</button><button id="json">Unduh JSON</button></div>
+  <small>Data penerbangan dari <a href="https://adsb.fi">adsb.fi</a>, untuk pemakaian pribadi non-komersial.</small>
+</aside>
+<script>
+const $ = id => document.getElementById(id);
+const map = L.map("map").fitBounds([[-11, 94], [6.5, 142]]);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  { attribution: "© OpenStreetMap contributors", maxZoom: 18 }).addTo(map);
 
-  <video id="camera" autoplay playsinline webkit-playsinline muted aria-hidden="true"></video>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
-  <style>
-    /* Keep the inline camera alive on iOS Safari without showing the raw feed. */
-    #camera { position: fixed; width: 2px; height: 2px; left: -10px; top: -10px; opacity: 0; pointer-events: none; }
-    button { -webkit-appearance: none; appearance: none; touch-action: manipulation; }
-  </style>
-  <script>
-    (() => {
-      'use strict';
-      const video = document.getElementById('camera');
-      const stage = document.getElementById('stage');
-      const output = document.getElementById('output');
-      const out = output.getContext('2d', { alpha: false });
-      const startBtn = document.getElementById('startAction');
-      const stopBtn = document.getElementById('stopAction');
-      const switchBtn = document.getElementById('switchAction');
-      const photoBtn = document.getElementById('photoAction');
+const markers = new Map();
+const trail = L.polyline([], { color: "#0369a1", weight: 3 }).addTo(map);
+let data = [], now = Date.now(), sel = null;
 
-      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-      const frameCanvas = document.createElement('canvas');
-      const frameCtx = frameCanvas.getContext('2d', { alpha: false });
-      const maskCanvas = document.createElement('canvas');
-      const maskCtx = maskCanvas.getContext('2d', { willReadFrequently: true });
-      const personCanvas = document.createElement('canvas');
-      const personCtx = personCanvas.getContext('2d');
-      const sourceCanvas = document.createElement('canvas');
-      const sourceCtx = sourceCanvas.getContext('2d', { willReadFrequently: true });
-      const backgroundCanvas = document.createElement('canvas');
-      const bg = backgroundCanvas.getContext('2d');
+const esc = v => String(v ?? "–").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const num = (v, unit = "") => typeof v === "number" ? Math.round(v).toLocaleString("id-ID") + unit : "–";
+const flight = a => (a.flight || "").trim();
+const label = a => flight(a) || a.r || a.hex.toUpperCase();
+const ground = a => a.alt_baro === "ground";
+const military = a => (a.dbFlags & 1) === 1;
+const emergency = a => ["7500", "7600", "7700"].includes(a.squawk) || Boolean(a.emergency && a.emergency !== "none");
+const age = a => Math.max(0, Math.round((now - a.posTime) / 1000));
+const tests = { all: () => true, air: a => !ground(a), gnd: ground, mil: military, emg: emergency };
 
-      let stream = null;
-      let ai = null;
-      let handsAI = null;
-      let handFrameCount = 0;
-      let spreadEnergy = 0;
-      const handTracks = {
-        Left: { landmarks: null, lastSeen: 0 },
-        Right: { landmarks: null, lastSeen: 0 }
-      };
-      let devices = [];
-      let activeDevice = 0;
-      let running = false;
-      let processing = false;
-      let loopId = 0;
-      let width = 480;
-      let height = 854;
-      let lastFrame = 0;
-      let maskHistory = new Float32Array(0);
-      let maskRaw = new Uint8Array(0);
-      let maskHorizontal = new Uint8Array(0);
-      let maskExpanded = new Uint8Array(0);
-      // iPhone 16 gets a mobile-safe processing budget to reduce heat and frame drops.
-      const frameInterval = 1000 / (isIOS ? 20 : 24);
-      const maxCanvasPixels = isIOS ? 620000 : 900000;
+const visible = () => {
+  const q = $("q").value.trim().toLowerCase();
+  return data
+    .filter(a => tests[$("f").value](a) && [a.flight, a.r, a.t, a.hex].join(" ").toLowerCase().includes(q))
+    .sort((a, b) => emergency(b) - emergency(a) || label(a).localeCompare(label(b)));
+};
 
-      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-      const rand = (n, seed) => {
-        const x = Math.sin(n * 127.1 + seed * 311.7) * 43758.5453123;
-        return x - Math.floor(x);
-      };
+function select(hex) {
+  sel = hex;
+  const a = data.find(x => x.hex === hex);
+  if (a) map.panTo([a.lat, a.lon]);
+  render();
+  refresh();
+}
 
-      function setSize() {
-        const rect = stage.getBoundingClientRect();
-        const dpr = Math.min(window.devicePixelRatio || 1, isIOS ? 1.45 : 1.6);
-        let w = Math.max(2, Math.round(rect.width * dpr));
-        let h = Math.max(2, Math.round(rect.height * dpr));
-        const pixelScale = Math.min(1, Math.sqrt(maxCanvasPixels / (w * h)));
-        w = Math.max(2, Math.round(w * pixelScale));
-        h = Math.max(2, Math.round(h * pixelScale));
-        if (w === width && h === height && output.width === w && output.height === h) return;
-        width = w;
-        height = h;
-        [output, frameCanvas, maskCanvas, personCanvas, sourceCanvas, backgroundCanvas].forEach(c => {
-          c.width = width;
-          c.height = height;
-        });
-        frameCtx.imageSmoothingEnabled = true;
-        frameCtx.imageSmoothingQuality = 'high';
-        const pixels = width * height;
-        maskHistory = new Float32Array(pixels);
-        maskRaw = new Uint8Array(pixels);
-        maskHorizontal = new Uint8Array(pixels);
-        maskExpanded = new Uint8Array(pixels);
-      }
+function renderDetail() {
+  const a = data.find(x => x.hex === sel);
+  trail.setLatLngs(a?.trail || []);
+  if (!a) { $("detail").textContent = "Pilih pesawat di peta atau daftar untuk melihat detail."; return; }
+  const alt = ground(a) ? "di darat" : typeof a.alt_baro === "number"
+    ? `${num(a.alt_baro)} ft (${num(a.alt_baro * 0.3048)} m)` : "–";
+  const speed = typeof a.gs === "number" ? `${num(a.gs)} kt (${num(a.gs * 1.852)} km/jam)` : "–";
+  const rows = [
+    ["Callsign", flight(a)], ["Registrasi", a.r], ["Tipe", [a.t, a.desc].filter(Boolean).join(", ")],
+    ["Operator", a.ownOp], ["ICAO hex", a.hex], ["Ketinggian baro", alt],
+    ["Ketinggian GNSS", num(a.alt_geom, " ft")], ["Kecepatan darat", speed],
+    ["Arah gerak", num(a.track, "°")], ["Laju vertikal", num(a.baro_rate ?? a.geom_rate, " ft/mnt")],
+    ["Squawk", a.squawk], ["Posisi", `${a.lat.toFixed(5)}, ${a.lon.toFixed(5)}`],
+    ["Sumber posisi", a.type], ["Usia data", age(a) + " detik"]
+  ];
+  $("detail").innerHTML = "<dl>" + rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v || "–")}</dd>`).join("") + "</dl>";
+}
 
-      // Crop to the phone's current screen shape, then mirror the selfie once.
-      // AI segmentation and final composition therefore use exactly the same framing.
-      function drawCameraFrame() {
-        const vw = video.videoWidth;
-        const vh = video.videoHeight;
-        if (!vw || !vh) return;
-        const targetRatio = width / height;
-        const sourceRatio = vw / vh;
-        let sx = 0, sy = 0, sw = vw, sh = vh;
-        if (sourceRatio > targetRatio) {
-          sw = vh * targetRatio;
-          sx = (vw - sw) / 2;
-        } else {
-          sh = vw / targetRatio;
-          sy = (vh - sh) / 2;
-        }
-        frameCtx.save();
-        frameCtx.setTransform(-1, 0, 0, 1, width, 0);
-        frameCtx.drawImage(video, sx, sy, sw, sh, 0, 0, width, height);
-        frameCtx.restore();
-      }
+function render() {
+  const list = visible();
+  $("count").textContent = `${data.length} pesawat, ${data.filter(a => !ground(a)).length} di udara`;
+  $("rows").innerHTML = list.map(a =>
+    `<tr data-hex="${esc(a.hex)}" class="${a.hex === sel ? "sel" : ""} ${emergency(a) ? "emg" : ""}">
+    <td>${esc(label(a))}</td><td>${esc(a.t)}</td><td>${ground(a) ? "darat" : num(a.alt_baro)}</td>
+    <td>${num(a.gs)}</td><td>${num(a.track, "°")}</td><td>${age(a)} dtk</td></tr>`).join("");
 
-      function drawBokeh(ctx, w, h, t) {
-        for (let i = 0; i < 28; i++) {
-          const seed = i + 1;
-          const x = ((rand(seed, 4) * 1.35 + t * (0.000008 + rand(seed, 8) * 0.000015)) % 1.35 - 0.15) * w;
-          const y = (0.08 + rand(seed, 9) * 0.8) * h + Math.sin(t * 0.00025 + seed) * 8;
-          const r = 3 + rand(seed, 10) * Math.min(w, h) * 0.045;
-          const hue = i % 3 === 0 ? '178,75,255' : (i % 3 === 1 ? '43,120,255' : '53,222,255');
-          const glow = ctx.createRadialGradient(x, y, 0, x, y, r * 2.8);
-          glow.addColorStop(0, `rgba(${hue},${0.08 + rand(seed, 3) * 0.16})`);
-          glow.addColorStop(.35, `rgba(${hue},.08)`);
-          glow.addColorStop(1, `rgba(${hue},0)`);
-          ctx.fillStyle = glow;
-          ctx.beginPath(); ctx.arc(x, y, r * 2.8, 0, Math.PI * 2); ctx.fill();
-        }
-      }
+  const keep = new Set();
+  for (const a of list) {
+    keep.add(a.hex);
+    const color = emergency(a) ? "#dc2626" : a.hex === sel ? "#2563eb" : military(a) ? "#7c3aed" : "#0f172a";
+    const icon = L.divIcon({ className: "", iconSize: [22, 22], html:
+      `<svg width="22" height="22" viewBox="-11 -11 22 22" style="transform:rotate(${Number(a.track ?? a.true_heading) || 0}deg);opacity:${age(a) > 60 ? 0.4 : 1}"><path d="M0-10L7 8 0 4-7 8Z" fill="${color}" stroke="#fff"/></svg>` });
+    let m = markers.get(a.hex);
+    if (!m) {
+      m = L.marker([a.lat, a.lon]).on("click", () => select(a.hex)).addTo(map);
+      markers.set(a.hex, m);
+    }
+    m.setLatLng([a.lat, a.lon]).setIcon(icon).bindTooltip(esc(label(a)));
+  }
+  for (const [hex, m] of markers) if (!keep.has(hex)) { m.remove(); markers.delete(hex); }
+  renderDetail();
+}
 
-      function drawNightDriveBackground(ctx, w, h, t) {
-        const base = ctx.createLinearGradient(0, 0, w, h);
-        base.addColorStop(0, '#090515');
-        base.addColorStop(.34, '#17102e');
-        base.addColorStop(.68, '#081a38');
-        base.addColorStop(1, '#020812');
-        ctx.fillStyle = base;
-        ctx.fillRect(0, 0, w, h);
+async function refresh() {
+  try {
+    const res = await fetch("/api/aircraft?sel=" + encodeURIComponent(sel || ""), { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const json = await res.json();
+    data = json.aircraft;
+    now = json.now;
+    const s = json.status;
+    $("state").className = s.error ? "err" : "";
+    $("state").textContent = s.error ? "Sumber data bermasalah: " + s.error
+      : s.sweeps === 0 ? `Memindai wilayah ${s.done}/${s.total}`
+      : "Diperbarui " + new Date(s.lastOk).toLocaleTimeString("id-ID");
+  } catch {
+    now = Date.now();
+    $("state").className = "err";
+    $("state").textContent = "Server tidak terjangkau. Jalankan node server.js, lalu buka http://localhost:3000";
+  }
+  render();
+}
 
-        const halo = ctx.createRadialGradient(w * .53, h * .42, 4, w * .53, h * .42, Math.max(w, h) * .72);
-        halo.addColorStop(0, '#54247c38');
-        halo.addColorStop(.45, '#153d7830');
-        halo.addColorStop(1, '#00000000');
-        ctx.fillStyle = halo;
-        ctx.fillRect(0, 0, w, h);
-        drawBokeh(ctx, w, h, t);
+function save(filename, text, type) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([text], { type }));
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+const records = () => visible().map(a => ({
+  hex: a.hex, callsign: flight(a), registrasi: a.r, tipe: a.t, lat: a.lat, lon: a.lon,
+  alt_ft: a.alt_baro, gs_kt: a.gs, arah: a.track, squawk: a.squawk,
+  waktu_posisi_utc: new Date(a.posTime).toISOString()
+}));
+$("json").onclick = () => save("pesawat.json", JSON.stringify(records(), null, 2), "application/json");
+$("csv").onclick = () => {
+  const rows = records();
+  if (!rows.length) return;
+  const keys = Object.keys(rows[0]);
+  const cell = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  save("pesawat.csv", [keys.join(","), ...rows.map(r => keys.map(k => cell(r[k])).join(","))].join("\n"), "text/csv");
+};
 
-        ctx.save();
-        ctx.filter = 'blur(9px)';
-        for (let i = 0; i < 22; i++) {
-          const bw = 12 + rand(i, 22) * 37;
-          const bh = h * (.12 + rand(i, 23) * .36);
-          const x = i * (w / 18) - (t * .006 % (w / 18));
-          ctx.fillStyle = i % 3 === 0 ? '#18102caa' : '#07152cbb';
-          ctx.fillRect(x, h * .56 - bh, bw, bh + h * .55);
-        }
-        ctx.restore();
-
-        ctx.save();
-        ctx.globalCompositeOperation = 'screen';
-        for (let i = 0; i < 24; i++) {
-          const seed = i + 50;
-          const y = h * (.17 + rand(seed, 2) * .72);
-          const length = w * (.12 + rand(seed, 3) * .42);
-          const speed = .018 + rand(seed, 4) * .045;
-          const x = ((t * speed + rand(seed, 5) * (w + length)) % (w + length)) - length;
-          const hue = i % 3 === 0 ? '#b74cff' : (i % 3 === 1 ? '#268dff' : '#3de9ff');
-          const thickness = 1 + rand(seed, 6) * 3.5;
-          const streak = ctx.createLinearGradient(x, y, x + length, y);
-          streak.addColorStop(0, 'transparent');
-          streak.addColorStop(.3, hue + '18');
-          streak.addColorStop(.78, hue + 'aa');
-          streak.addColorStop(1, 'transparent');
-          ctx.fillStyle = streak;
-          ctx.shadowColor = hue;
-          ctx.shadowBlur = 12;
-          ctx.fillRect(x, y, length, thickness);
-        }
-        for (let i = 0; i < 10; i++) {
-          const x = (rand(i, 72) * w + t * (.004 + rand(i, 71) * .003)) % w;
-          const y = h * (.18 + rand(i, 73) * .42);
-          const len = h * (.04 + rand(i, 74) * .18);
-          ctx.shadowBlur = 18;
-          ctx.shadowColor = i % 2 ? '#9d43ff' : '#19caff';
-          ctx.fillStyle = i % 2 ? '#a344ff55' : '#23caff55';
-          ctx.fillRect(x, y, 2, len);
-        }
-        ctx.restore();
-
-        ctx.save();
-        ctx.globalAlpha = .22;
-        ctx.filter = 'blur(13px)';
-        const smear = ctx.createLinearGradient(0, h * .72, w, h * .72);
-        smear.addColorStop(0, '#7b35ff00');
-        smear.addColorStop(.48, '#6f36ff66');
-        smear.addColorStop(1, '#12baff00');
-        ctx.fillStyle = smear;
-        ctx.fillRect(0, h * .62, w, h * .2);
-        ctx.restore();
-
-        ctx.save();
-        ctx.globalAlpha = .12;
-        for (let y = 0; y < h; y += 4) {
-          ctx.fillStyle = '#02030b';
-          ctx.fillRect(0, y, w, 1);
-        }
-        const seed = Math.floor(t / 80);
-        for (let i = 0; i < 110; i++) {
-          const x = rand(i + 100, seed) * w;
-          const y = rand(i + 400, seed) * h;
-          ctx.fillStyle = i % 2 ? '#b4a1ff' : '#66dfff';
-          ctx.globalAlpha = rand(i + 900, seed) * .12;
-          ctx.fillRect(x, y, 1.2, 1.2);
-        }
-        ctx.restore();
-
-        const vignette = ctx.createRadialGradient(w * .5, h * .48, h * .16, w * .5, h * .48, Math.max(w, h) * .72);
-        vignette.addColorStop(.45, '#00000000');
-        vignette.addColorStop(1, '#02020bbd');
-        ctx.fillStyle = vignette;
-        ctx.fillRect(0, 0, w, h);
-      }
-
-      function buildPersonLayer(results) {
-        const w = width, h = height;
-        const pixels = w * h;
-        sourceCtx.clearRect(0, 0, w, h);
-        maskCtx.clearRect(0, 0, w, h);
-        sourceCtx.drawImage(results.image, 0, 0, w, h);
-        maskCtx.drawImage(results.segmentationMask, 0, 0, w, h);
-        const image = sourceCtx.getImageData(0, 0, w, h);
-        const mask = maskCtx.getImageData(0, 0, w, h);
-        const src = image.data;
-        const m = mask.data;
-
-        for (let i = 0, q = 0; i < pixels; i++, q += 4) maskRaw[i] = m[q];
-
-        // Lightweight 3x3 dilation helps retain moving hands/hair without
-        // the extra CPU cost of a wide filter on a phone.
-        for (let y = 0; y < h; y++) {
-          const row = y * w;
-          for (let x = 0; x < w; x++) {
-            const i = row + x;
-            const left = row + Math.max(0, x - 1);
-            const right = row + Math.min(w - 1, x + 1);
-            maskHorizontal[i] = Math.max(maskRaw[left], maskRaw[i], maskRaw[right]);
-          }
-        }
-        for (let y = 0; y < h; y++) {
-          const row = y * w;
-          const up = Math.max(0, y - 1) * w;
-          const down = Math.min(h - 1, y + 1) * w;
-          for (let x = 0; x < w; x++) {
-            const i = row + x;
-            maskExpanded[i] = Math.max(maskHorizontal[up + x], maskHorizontal[i], maskHorizontal[down + x]);
-          }
-        }
-
-        const now = performance.now();
-        const frameBlend = clamp((now - lastFrame) / 90, 0.10, 0.26);
-        for (let i = 0, p = 0; i < pixels; i++, p += 4) {
-          const confidence = maskExpanded[i] / 255;
-          let current = clamp((confidence - 0.055) / 0.43, 0, 1);
-          current = current * current * (3 - 2 * current);
-          const previous = maskHistory[i];
-          const change = Math.abs(current - previous);
-          const stable = change > 0.24 ? current : current * (1 - frameBlend) + previous * frameBlend;
-          maskHistory[i] = stable;
-
-          const r = src[p], g = src[p + 1], b = src[p + 2];
-          const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-          const scan = (Math.floor(i / w) % 4 === 0) ? 0.88 : 1;
-          const texture = ((i * 17 + Math.floor(now / 70) * 13) % 11) - 5;
-          const shade = clamp(scan * (1 + texture / 420), 0.82, 1.04);
-          src[p] = clamp((luminance * 0.10 + 2) * shade, 0, 255);
-          src[p + 1] = clamp((luminance * 0.39 + 12) * shade, 0, 255);
-          src[p + 2] = clamp((luminance * 0.96 + 42) * shade, 0, 255);
-          // Translucent blue phosphor look; solid enough to hide the original background.
-          src[p + 3] = Math.round(clamp(stable, 0, 1) * 0.96 * 255);
-        }
-        personCtx.putImageData(image, 0, 0);
-        personCtx.save();
-        personCtx.globalCompositeOperation = 'source-atop';
-        personCtx.globalAlpha = 0.15;
-        const sheen = personCtx.createLinearGradient(0, 0, w, h);
-        sheen.addColorStop(0, '#704bff');
-        sheen.addColorStop(.52, '#168dff');
-        sheen.addColorStop(1, '#53f2ff');
-        personCtx.fillStyle = sheen;
-        personCtx.fillRect(0, 0, w, h);
-        personCtx.globalAlpha = 0.11;
-        personCtx.fillStyle = '#b8f2ff';
-        for (let y = 2; y < h; y += 5) personCtx.fillRect(0, y, w, 1);
-        personCtx.restore();
-      }
-
-      const smoothStep = (a, b, x) => {
-        const v = clamp((x - a) / (b - a), 0, 1);
-        return v * v * (3 - 2 * v);
-      };
-
-      const pointDistance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-
-      // MediaPipe Hands receives the same mirrored frame used by the visible selfie.
-      // Hand labels therefore map to the user's own left/right hands.
-      function onHandsResults(results) {
-        if (!running) return;
-        const now = performance.now();
-        const landmarksList = results.multiHandLandmarks || [];
-        const handednessList = results.multiHandedness || [];
-        for (let i = 0; i < landmarksList.length; i++) {
-          const raw = landmarksList[i];
-          const classification = handednessList[i]?.classification?.[0];
-          let label = classification?.label;
-          if (label !== 'Left' && label !== 'Right') {
-            // Mirrored selfie fallback: user's left hand appears on screen-right.
-            label = raw[0].x >= 0.5 ? 'Left' : 'Right';
-          }
-          const track = handTracks[label];
-          if (!track) continue;
-          const previous = track.landmarks;
-          track.landmarks = raw.map((lm, index) => {
-            if (!previous || !previous[index]) return { x: lm.x, y: lm.y, z: lm.z || 0 };
-            const old = previous[index];
-            const movement = Math.hypot(lm.x - old.x, lm.y - old.y);
-            const blend = movement > 0.075 ? 0.76 : 0.58;
-            return {
-              x: old.x + (lm.x - old.x) * blend,
-              y: old.y + (lm.y - old.y) * blend,
-              z: (old.z || 0) + ((lm.z || 0) - (old.z || 0)) * blend
-            };
-          });
-          track.lastSeen = now;
-        }
-      }
-
-      function getPalmGeometry(track) {
-        if (!track.landmarks) return null;
-        const lm = track.landmarks;
-        const ids = [0, 5, 9, 13, 17];
-        let x = 0, y = 0;
-        for (const id of ids) { x += lm[id].x; y += lm[id].y; }
-        x /= ids.length; y /= ids.length;
-        const span = Math.max(0.025, pointDistance(lm[5], lm[17]));
-        const direction = Math.atan2(lm[9].y - lm[0].y, lm[9].x - lm[0].x);
-        return { x: x * width, y: y * height, span: span * width, angle: direction };
-      }
-
-      function updateGesture(now) {
-        const left = getPalmGeometry(handTracks.Left);
-        const right = getPalmGeometry(handTracks.Right);
-        const leftFresh = left && now - handTracks.Left.lastSeen < 460;
-        const rightFresh = right && now - handTracks.Right.lastSeen < 460;
-        let target = 0;
-        if (leftFresh && rightFresh) {
-          const separation = Math.hypot(
-            (left.x - right.x) / width,
-            (left.y - right.y) / height
-          );
-          const spread = smoothStep(0.22, 0.61, separation);
-          // Lowered hands softly release the elemental energy.
-          const leftLift = clamp((0.96 - left.y / height) / 0.48, 0, 1);
-          const rightLift = clamp((0.96 - right.y / height) / 0.48, 0, 1);
-          target = spread * Math.min(leftLift, rightLift);
-        }
-        spreadEnergy += (target - spreadEnergy) * (target > spreadEnergy ? 0.22 : 0.12);
-        return { left, right, energy: spreadEnergy };
-      }
-
-      function projectOrbit(cx, cy, radius, angle, handAngle, flatten = 0.42, tilt = 0) {
-        const a = angle + tilt;
-        const localX = Math.cos(a) * radius;
-        const localY = Math.sin(a) * radius * flatten;
-        const rotation = handAngle + Math.PI * 0.5;
-        const x = localX * Math.cos(rotation) - localY * Math.sin(rotation);
-        const y = localX * Math.sin(rotation) + localY * Math.cos(rotation);
-        const depth = Math.sin(a);
-        return { x: cx + x, y: cy + y, depth, scale: 0.72 + (depth + 1) * 0.17 };
-      }
-
-      function drawFlame(ctx, x, y, size, angle, alpha = 1) {
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(angle);
-        ctx.globalAlpha = alpha;
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.shadowColor = '#ff5a16';
-        ctx.shadowBlur = size * 2.2;
-        const flame = ctx.createLinearGradient(0, size, 0, -size * 1.6);
-        flame.addColorStop(0, '#ff3b16');
-        flame.addColorStop(.48, '#ff9b24');
-        flame.addColorStop(.78, '#fff16a');
-        flame.addColorStop(1, '#fff7bf00');
-        ctx.fillStyle = flame;
-        ctx.beginPath();
-        ctx.moveTo(0, size * 1.25);
-        ctx.bezierCurveTo(-size * 1.0, size * .2, -size * .28, -size * .42, size * .05, -size * 1.55);
-        ctx.bezierCurveTo(size * .2, -size * .6, size * 1.05, -size * .28, size * .45, size * .72);
-        ctx.quadraticCurveTo(size * .2, size * 1.2, 0, size * 1.25);
-        ctx.fill();
-        ctx.shadowBlur = size * .8;
-        ctx.fillStyle = '#fff3a8';
-        ctx.beginPath();
-        ctx.ellipse(0, size * .25, size * .16, size * .62, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-
-      function drawSnowflake(ctx, x, y, size, rotation, alpha = 1) {
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(rotation);
-        ctx.globalAlpha = alpha;
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.strokeStyle = '#d9f7ff';
-        ctx.lineWidth = Math.max(1, size * .095);
-        ctx.shadowColor = '#8feaff';
-        ctx.shadowBlur = size * 1.7;
-        ctx.lineCap = 'round';
-        for (let arm = 0; arm < 6; arm++) {
-          ctx.rotate(Math.PI / 3);
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.lineTo(0, -size);
-          ctx.moveTo(0, -size * .54);
-          ctx.lineTo(-size * .23, -size * .77);
-          ctx.moveTo(0, -size * .54);
-          ctx.lineTo(size * .23, -size * .77);
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-
-      function drawOrbitRail(ctx, geometry, radius, handAngle, time, colorA, colorB, alpha, phase = 0) {
-        const { x, y } = geometry;
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(handAngle + Math.PI * .5 + phase);
-        ctx.globalAlpha = alpha;
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.lineWidth = Math.max(1.1, radius * .035);
-        ctx.shadowColor = colorA;
-        ctx.shadowBlur = radius * .48;
-        const grad = ctx.createLinearGradient(-radius, 0, radius, 0);
-        grad.addColorStop(0, colorA + '00');
-        grad.addColorStop(.25, colorA + 'cc');
-        grad.addColorStop(.55, colorB + 'ee');
-        grad.addColorStop(.82, colorA + 'bb');
-        grad.addColorStop(1, colorA + '00');
-        ctx.strokeStyle = grad;
-        ctx.setLineDash([radius * .5, radius * .17, radius * .12, radius * .21]);
-        ctx.lineDashOffset = -time * .055;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, radius, radius * .42, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      function drawFireOrbit(ctx, track, geometry, energy, now, frontPass) {
-        const age = now - track.lastSeen;
-        const visibility = clamp(1 - age / 460, 0, 1);
-        const strength = energy * visibility;
-        if (strength < .015) return;
-        const radius = clamp(geometry.span * 1.18, 22, 100) * (.82 + energy * .88);
-        const speed = .0024 + energy * .0048;
-        if (!frontPass) {
-          drawOrbitRail(ctx, geometry, radius, geometry.angle, now, '#ff4a18', '#ffc34a', .68 * strength, 0);
-          drawOrbitRail(ctx, geometry, radius * .72, geometry.angle, now * .9, '#ff7325', '#fff074', .42 * strength, .72);
-        }
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        for (let i = 0; i < 22; i++) {
-          const angle = now * speed + i * Math.PI * 2 / 22;
-          const pos = projectOrbit(geometry.x, geometry.y, radius * (.85 + .11 * Math.sin(i * 2.1)), angle, geometry.angle, .46, 0);
-          const isFront = pos.depth >= 0;
-          if (isFront !== frontPass) continue;
-          const size = (3.2 + (i % 4) * 1.45) * pos.scale * (.7 + energy * .5);
-          const tangent = angle + Math.PI * .5 + geometry.angle;
-          drawFlame(ctx, pos.x, pos.y, size, tangent, strength * (.68 + .3 * pos.scale));
-        }
-        // Tiny embers trace a second, tilted 3D orbit.
-        for (let i = 0; i < 30; i++) {
-          const angle = -now * speed * .76 + i * Math.PI * 2 / 30;
-          const pos = projectOrbit(geometry.x, geometry.y, radius * 1.17, angle, geometry.angle, .68, .85);
-          const isFront = pos.depth >= 0;
-          if (isFront !== frontPass) continue;
-          const size = 1.1 + rand(i + 11, 5) * 2.5;
-          const flicker = .45 + .55 * Math.abs(Math.sin(now * .012 + i * 9));
-          ctx.globalAlpha = strength * flicker;
-          ctx.shadowColor = '#ff6a20';
-          ctx.shadowBlur = size * 4;
-          ctx.fillStyle = i % 3 ? '#ff9b35' : '#fff0a0';
-          ctx.beginPath(); ctx.arc(pos.x, pos.y, size * pos.scale, 0, Math.PI * 2); ctx.fill();
-          if (i % 4 === 0) {
-            ctx.strokeStyle = '#ff6b29aa'; ctx.lineWidth = 1.2;
-            ctx.beginPath(); ctx.moveTo(pos.x, pos.y); ctx.lineTo(pos.x - Math.cos(angle) * size * 4, pos.y - Math.sin(angle) * size * 4); ctx.stroke();
-          }
-        }
-        ctx.restore();
-      }
-
-      function drawWaterIceOrbit(ctx, track, geometry, energy, now, frontPass) {
-        const age = now - track.lastSeen;
-        const visibility = clamp(1 - age / 460, 0, 1);
-        const strength = energy * visibility;
-        if (strength < .015) return;
-        const radius = clamp(geometry.span * 1.22, 24, 105) * (.82 + energy * .9);
-        const speed = .0019 + energy * .0041;
-        if (!frontPass) {
-          drawOrbitRail(ctx, geometry, radius, geometry.angle, now, '#19bfff', '#b8f7ff', .72 * strength, .25);
-          drawOrbitRail(ctx, geometry, radius * .76, geometry.angle, now * 1.07, '#4e7dff', '#b7faff', .43 * strength, -1.02);
-          // Two flowing water ribbons, each travelling in a different direction.
-          ctx.save();
-          ctx.translate(geometry.x, geometry.y);
-          ctx.rotate(geometry.angle + Math.PI * .5);
-          ctx.globalCompositeOperation = 'lighter';
-          for (let ribbon = 0; ribbon < 2; ribbon++) {
-            ctx.save();
-            ctx.rotate(ribbon * 1.18);
-            ctx.globalAlpha = strength * .68;
-            ctx.lineWidth = radius * (ribbon ? .075 : .055);
-            ctx.lineCap = 'round';
-            ctx.shadowColor = '#31cfff'; ctx.shadowBlur = radius * .55;
-            const flow = ctx.createLinearGradient(-radius, 0, radius, 0);
-            flow.addColorStop(0, '#4cecff00');
-            flow.addColorStop(.28, '#38bbff99');
-            flow.addColorStop(.58, '#b8faffdd');
-            flow.addColorStop(1, '#268dff00');
-            ctx.strokeStyle = flow;
-            ctx.setLineDash([radius * .34, radius * .19]);
-            ctx.lineDashOffset = (ribbon ? 1 : -1) * now * .045;
-            ctx.beginPath();
-            ctx.ellipse(0, 0, radius * (ribbon ? .92 : 1.08), radius * (ribbon ? .34 : .47), 0, .12, Math.PI * 1.92);
-            ctx.stroke();
-            ctx.restore();
-          }
-          ctx.restore();
-        }
-
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        // Water droplets orbit close to the palm; their depth changes as they pass.
-        for (let i = 0; i < 17; i++) {
-          const angle = -now * speed + i * Math.PI * 2 / 17;
-          const pos = projectOrbit(geometry.x, geometry.y, radius * (.92 + .12 * Math.sin(i)), angle, geometry.angle, .5, .48);
-          const isFront = pos.depth >= 0;
-          if (isFront !== frontPass) continue;
-          const r = (2.1 + (i % 4) * .8) * pos.scale;
-          ctx.globalAlpha = strength * .82;
-          ctx.shadowColor = '#4adfff'; ctx.shadowBlur = r * 4;
-          const drop = ctx.createRadialGradient(pos.x - r * .3, pos.y - r * .4, 0, pos.x, pos.y, r * 1.7);
-          drop.addColorStop(0, '#ffffff');
-          drop.addColorStop(.3, '#a9f8ff');
-          drop.addColorStop(1, '#168dff00');
-          ctx.fillStyle = drop;
-          ctx.beginPath(); ctx.ellipse(pos.x, pos.y, r * .8, r * 1.45, angle, 0, Math.PI * 2); ctx.fill();
-        }
-        // Ice crystals have a second, faster orbit with a different tilt and direction.
-        for (let i = 0; i < 7; i++) {
-          const angle = now * (speed * 1.34) + i * Math.PI * 2 / 7;
-          const pos = projectOrbit(geometry.x, geometry.y, radius * (1.25 + .08 * Math.sin(i * 3)), angle, geometry.angle, .72, -1.08);
-          const isFront = pos.depth >= 0;
-          if (isFront !== frontPass) continue;
-          const size = (4.2 + (i % 3) * 1.8) * pos.scale;
-          drawSnowflake(ctx, pos.x, pos.y, size, now * .0018 + i * .7, strength * .94);
-        }
-        ctx.restore();
-      }
-
-      function drawElementalEffects(ctx, now, pass, gesture) {
-        const energy = gesture.energy;
-        if (energy < .01) return;
-        if (gesture.left) drawFireOrbit(ctx, handTracks.Left, gesture.left, energy, now, pass === 'front');
-        if (gesture.right) drawWaterIceOrbit(ctx, handTracks.Right, gesture.right, energy, now, pass === 'front');
-      }
-
-      function onResults(results) {
-        if (!running) return;
-        try {
-          buildPersonLayer(results);
-          const now = performance.now();
-          drawNightDriveBackground(bg, width, height, now);
-          out.clearRect(0, 0, width, height);
-          out.drawImage(backgroundCanvas, 0, 0);
-          const gesture = updateGesture(now);
-          // Rear halves of the orbits sit behind the subject to create real depth.
-          drawElementalEffects(out, now, 'back', gesture);
-          out.save();
-          out.globalCompositeOperation = 'screen';
-          out.globalAlpha = 0.24;
-          out.filter = 'blur(11px)';
-          out.drawImage(personCanvas, 0, 0, width, height);
-          out.filter = 'none';
-          out.globalAlpha = 1;
-          out.globalCompositeOperation = 'source-over';
-          out.drawImage(personCanvas, 0, 0, width, height);
-          out.restore();
-          // Front halves cross in front of the palm, completing the 360-degree orbit.
-          drawElementalEffects(out, now, 'front', gesture);
-        } catch (error) {
-          console.error('Frame composition error:', error);
-        }
-      }
-
-      async function renderLoop(now = 0) {
-        if (!running) return;
-        setSize();
-        if (now - lastFrame >= frameInterval && video.readyState >= 2 && !processing && ai) {
-          lastFrame = now;
-          processing = true;
-          try {
-            drawCameraFrame();
-            await ai.send({ image: frameCanvas });
-            // Hand inference runs on alternate frames to balance accuracy and iPhone thermals.
-            handFrameCount++;
-            if (handsAI && handFrameCount % (isIOS ? 2 : 1) === 0) {
-              await handsAI.send({ image: frameCanvas });
-            }
-          } catch (error) {
-            console.error('Segmentation error:', error);
-          } finally {
-            processing = false;
-          }
-        }
-        if (running) loopId = requestAnimationFrame(renderLoop);
-      }
-
-      async function listCameras() {
-        const list = await navigator.mediaDevices.enumerateDevices();
-        devices = list.filter(d => d.kind === 'videoinput');
-        const currentId = stream?.getVideoTracks()[0]?.getSettings()?.deviceId;
-        const found = devices.findIndex(d => d.deviceId === currentId);
-        activeDevice = found >= 0 ? found : 0;
-        switchBtn.disabled = devices.length < 2;
-      }
-
-      async function openCamera(deviceId = '') {
-        const common = {
-          width: { ideal: 1280, max: 1920 },
-          height: { ideal: 720, max: 1080 },
-          frameRate: { ideal: 30, max: 30 }
-        };
-        const videoConstraint = deviceId
-          ? { ...common, deviceId: { exact: deviceId } }
-          : { ...common, facingMode: { ideal: 'user' } };
-        const next = await navigator.mediaDevices.getUserMedia({ audio: false, video: videoConstraint });
-        const previous = stream;
-        stream = next;
-        video.srcObject = next;
-        video.muted = true;
-        video.playsInline = true;
-        await video.play();
-        await new Promise(resolve => {
-          if (video.videoWidth) resolve();
-          else video.addEventListener('loadedmetadata', resolve, { once: true });
-        });
-        if (previous && previous !== next) previous.getTracks().forEach(track => track.stop());
-        setSize();
-        await listCameras();
-      }
-
-      async function startCamera() {
-        if (!navigator.mediaDevices?.getUserMedia) return;
-        startBtn.disabled = true;
-        try {
-          if (!ai) {
-            if (typeof SelfieSegmentation === 'undefined') throw new Error('MediaPipe failed to load');
-            ai = new SelfieSegmentation({
-              locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`
-            });
-            ai.setOptions({ modelSelection: 0 });
-            ai.onResults(onResults);
-          }
-          if (!handsAI) {
-            if (typeof Hands === 'undefined') throw new Error('MediaPipe Hands failed to load');
-            handsAI = new Hands({
-              locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
-            });
-            handsAI.setOptions({
-              maxNumHands: 2,
-              modelComplexity: 1,
-              minDetectionConfidence: 0.58,
-              minTrackingConfidence: 0.58
-            });
-            handsAI.onResults(onHandsResults);
-          }
-          await openCamera();
-          maskHistory.fill(0);
-          running = true;
-          lastFrame = 0;
-          stopBtn.disabled = false;
-          photoBtn.disabled = false;
-          renderLoop();
-        } catch (error) {
-          console.error('Camera start failed:', error);
-          startBtn.disabled = false;
-          if (stream) stream.getTracks().forEach(track => track.stop());
-          stream = null;
-        }
-      }
-
-      async function switchCamera() {
-        if (!running || devices.length < 2) return;
-        const oldDeviceId = stream?.getVideoTracks()[0]?.getSettings()?.deviceId || '';
-        const nextDeviceId = devices[(activeDevice + 1) % devices.length]?.deviceId;
-        if (!nextDeviceId) return;
-        switchBtn.disabled = true;
-        const oldStream = stream;
-        try {
-          // iOS Safari often needs the current camera released before opening another lens.
-          if (oldStream) oldStream.getTracks().forEach(track => track.stop());
-          stream = null;
-          await openCamera(nextDeviceId);
-          maskHistory.fill(0);
-        } catch (error) {
-          console.error('Camera switch failed:', error);
-          try { await openCamera(oldDeviceId); } catch (restoreError) { console.error(restoreError); }
-        } finally {
-          switchBtn.disabled = devices.length < 2;
-        }
-      }
-
-      function stopCamera() {
-        running = false;
-        cancelAnimationFrame(loopId);
-        if (stream) stream.getTracks().forEach(track => track.stop());
-        stream = null;
-        video.pause();
-        video.srcObject = null;
-        out.clearRect(0, 0, width, height);
-        maskHistory.fill(0);
-        spreadEnergy = 0;
-        for (const key of ['Left', 'Right']) {
-          handTracks[key].landmarks = null;
-          handTracks[key].lastSeen = 0;
-        }
-        if (handsAI) { handsAI.close(); handsAI = null; }
-        startBtn.disabled = false;
-        stopBtn.disabled = true;
-        switchBtn.disabled = true;
-        photoBtn.disabled = true;
-      }
-
-      async function savePhoto() {
-        if (!running) return;
-        const blob = await new Promise(resolve => {
-          if (output.toBlob) output.toBlob(resolve, 'image/png');
-          else {
-            const data = output.toDataURL('image/png');
-            const binary = atob(data.split(',')[1]);
-            const bytes = new Uint8Array(binary.length);
-            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-            resolve(new Blob([bytes], { type: 'image/png' }));
-          }
-        });
-        if (!blob) return;
-        const file = new File([blob], 'night-drive-camera.png', { type: 'image/png' });
-        if (navigator.canShare?.({ files: [file] }) && navigator.share) {
-          try { await navigator.share({ files: [file] }); return; }
-          catch (error) { if (error?.name === 'AbortError') return; }
-        }
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = file.name;
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1500);
-      }
-
-      startBtn.addEventListener('click', startCamera);
-      stopBtn.addEventListener('click', stopCamera);
-      switchBtn.addEventListener('click', switchCamera);
-      photoBtn.addEventListener('click', savePhoto);
-      window.addEventListener('resize', setSize, { passive: true });
-      window.addEventListener('orientationchange', () => setTimeout(setSize, 250), { passive: true });
-      window.addEventListener('pagehide', () => {
-        if (stream) stream.getTracks().forEach(track => track.stop());
-        if (handsAI) handsAI.close();
-        if (ai) ai.close();
-      });
-      setSize();
-    })();
-  </script>
+$("rows").onclick = e => { const tr = e.target.closest("tr"); if (tr) select(tr.dataset.hex); };
+$("q").oninput = $("f").onchange = render;
+setInterval(refresh, 3000);
+refresh();
+</script>
 </body>
 </html>
