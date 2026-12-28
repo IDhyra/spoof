@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sky Anomaly & Kinematic Tracker (Tanpa Kamera)</title>
+  <title>Sky Anomaly & Kinematic Tracker (Fixed Physics)</title>
   <style>
     :root {
       --bg: #070b12;
@@ -230,7 +230,7 @@
 <body>
   <header>
     <div>
-      <h1>SKY ANOMALY & KINEMATIC DETECTOR (NO-CAMERA ENGINE)</h1>
+      <h1>SKY ANOMALY &amp; KINEMATIC DETECTOR (NO-CAMERA ENGINE)</h1>
       <div class="sub">Deteksi anomali gerak objek langit berbasis kinematika (kecepatan, percepatan g, sudut belok, altitude) &amp; telemetri JSON</div>
     </div>
     <div class="controls">
@@ -332,6 +332,9 @@
   <script>
     (() => {
       const G_CONST = 9.80665;
+      const MAX_SIM_SPEED = 2200; // Batas atas kecepatan simulasi (m/s) agar tidak meledak
+      const MAX_SIM_G = 45;       // Batas atas G-load simulasi agar tetap realistis
+
       const canvas = document.getElementById("radarCanvas");
       const ctx = canvas.getContext("2d");
 
@@ -362,8 +365,19 @@
       let selectedId = null;
       let externalQueue = [];
 
-      // Koordinat lokal radar: x, y (meter dari pusat stasiun), z = altitude (meter)
+      const PROFILE_SPEEDS = {
+        "Balloon/Weather": { min: 6, max: 32, anomalyMin: 80, anomalyMax: 460 },
+        "UAV-Survey": { min: 15, max: 75, anomalyMin: 140, anomalyMax: 520 },
+        "Commercial-Est": { min: 140, max: 255, anomalyMin: 460, anomalyMax: 950 },
+        "Unclassified-A": { min: 40, max: 220, anomalyMin: 520, anomalyMax: 1650 },
+        "Unknown-HighG": { min: 80, max: 260, anomalyMin: 650, anomalyMax: 1950 }
+      };
+
       const targets = new Map();
+
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
 
       function createInitialTargets() {
         const seed = [
@@ -391,7 +405,10 @@
             status: "NORMAL",
             reasons: [],
             mode: s.mode,
-            modeTimer: 3 + Math.random() * 5,
+            modeTimer: 2.5 + Math.random() * 4,
+            burstTargetVx: s.vx,
+            burstTargetVy: s.vy,
+            burstTargetVz: s.vz,
             history: []
           });
         }
@@ -403,27 +420,41 @@
           speed: Math.max(1, Number(ui.thSpeed.value) || 420),
           accelG: Math.max(0.1, Number(ui.thAccel.value) || 6.5),
           turnDeg: Math.max(1, Number(ui.thTurn.value) || 45),
-          score: Math.max(1, Math.min(100, Number(ui.thScore.value) || 60))
+          score: clamp(Number(ui.thScore.value) || 60, 10, 100)
         };
       }
 
       function angleDiffDeg(a, b) {
-        let diff = ((b - a + 540) % 360) - 180;
+        const diff = ((b - a + 540) % 360) - 180;
         return Math.abs(diff);
       }
 
+      function pickBurstVelocity(t) {
+        const prof = PROFILE_SPEEDS[t.label] || PROFILE_SPEEDS["Unclassified-A"];
+        const targetSpd = prof.anomalyMin + Math.random() * (prof.anomalyMax - prof.anomalyMin);
+        const currHeading = Math.atan2(t.vy, t.vx);
+        // Manuver belok tajam + percepatan terukur
+        const deltaHeading = (Math.random() < 0.5 ? -1 : 1) * (0.65 + Math.random() * 1.45);
+        const nextHeading = currHeading + deltaHeading;
+        const horizSpd = targetSpd * (0.85 + Math.random() * 0.14);
+        const vz = (Math.random() - 0.5) * 160;
+
+        t.burstTargetVx = Math.cos(nextHeading) * horizSpd;
+        t.burstTargetVy = Math.sin(nextHeading) * horizSpd;
+        t.burstTargetVz = vz;
+      }
+
       function stepTarget(t, dt, th) {
-        // Jika ada data telemetri eksternal terantre untuk target ini, terapkan langsung
         const extIdx = externalQueue.findIndex((item) => item.id === t.id);
-        let prevVx = t.vx;
-        let prevVy = t.vy;
-        let prevVz = t.vz;
-        let prevSpeed = Math.hypot(prevVx, prevVy, prevVz);
-        let prevHeading = (Math.atan2(prevVy, prevVx) * 180) / Math.PI;
+        const prevVx = t.vx;
+        const prevVy = t.vy;
+        const prevVz = t.vz;
+        const prevSpeed = Math.hypot(prevVx, prevVy, prevVz);
+        const prevHeading = (Math.atan2(prevVy, prevVx) * 180) / Math.PI;
 
         if (extIdx !== -1) {
           const pkt = externalQueue.splice(extIdx, 1)[0];
-          const pDt = Math.max(0.05, Number(pkt.dt) || dt);
+          const pDt = clamp(Number(pkt.dt) || dt, 0.05, 5);
           if (typeof pkt.vx === "number" && typeof pkt.vy === "number") {
             t.vx = pkt.vx;
             t.vy = pkt.vy;
@@ -442,106 +473,117 @@
           if (pkt.label) t.label = pkt.label;
           dt = pDt;
         } else {
-          // Model pergerakan sintetis untuk simulasi tanpa kamera
           t.modeTimer -= dt;
           if (t.modeTimer <= 0) {
             if (t.mode === "ANOMALOUS_BURST") {
-              t.mode = Math.random() < 0.65 ? "NORMAL" : "ANOMALOUS_BURST";
+              t.mode = "NORMAL";
+              t.modeTimer = 3.5 + Math.random() * 5.5;
             } else {
-              t.mode = Math.random() < 0.25 ? "ANOMALOUS_BURST" : "NORMAL";
+              const burstChance = t.label === "Unknown-HighG" ? 0.55 : t.label === "Unclassified-A" ? 0.35 : 0.14;
+              if (Math.random() < burstChance) {
+                t.mode = "ANOMALOUS_BURST";
+                t.modeTimer = 1.6 + Math.random() * 2.2;
+                pickBurstVelocity(t);
+              } else {
+                t.modeTimer = 3 + Math.random() * 5;
+              }
             }
-            t.modeTimer = 2.5 + Math.random() * 6;
           }
 
           if (t.mode === "ANOMALOUS_BURST") {
-            // Lompatan vektor / manuver tajam / percepatan tinggi
-            const burstAngle = (Math.random() - 0.5) * Math.PI * 1.1;
-            const cosA = Math.cos(burstAngle);
-            const sinA = Math.sin(burstAngle);
-            const boost = 1.45 + Math.random() * 1.35;
-            const nvx = (t.vx * cosA - t.vy * sinA) * boost;
-            const nvy = (t.vx * sinA + t.vy * cosA) * boost;
-            const nvz = (Math.random() - 0.45) * 140;
-
-            // Interpolasi cepat agar percepatan terukur realistis per frame
-            const blend = Math.min(1, dt * 8);
-            t.vx += (nvx - t.vx) * blend;
-            t.vy += (nvy - t.vy) * blend;
-            t.vz += (nvz - t.vz) * blend;
+            const blend = clamp(dt * 4.2, 0, 1);
+            t.vx += (t.burstTargetVx - t.vx) * blend;
+            t.vy += (t.burstTargetVy - t.vy) * blend;
+            t.vz += (t.burstTargetVz - t.vz) * blend;
           } else {
-            // Gerak mulus dengan sedikit drift
-            const jitter = 0.04;
-            t.vx += (Math.random() - 0.5) * jitter * 40 * dt;
-            t.vy += (Math.random() - 0.5) * jitter * 40 * dt;
-            t.vz += (Math.random() - 0.5) * 4 * dt;
+            const prof = PROFILE_SPEEDS[t.label] || PROFILE_SPEEDS["Unclassified-A"];
+            // Belok perlahan & variasi kecepatan alami dalam rentang kelasnya
+            const turnDrift = (Math.random() - 0.5) * 0.35 * dt;
+            const cosD = Math.cos(turnDrift);
+            const sinD = Math.sin(turnDrift);
+            let nvx = t.vx * cosD - t.vy * sinD;
+            let nvy = t.vx * sinD + t.vy * cosD;
 
-            // Batasi kecepatan normal agar tidak menyentuh ambang secara tidak sengaja
-            const currSpd = Math.hypot(t.vx, t.vy, t.vz);
-            const maxNorm = Math.min(240, th.speed * 0.65);
-            if (currSpd > maxNorm && currSpd > 0) {
-              const scale = maxNorm / currSpd;
-              t.vx *= scale;
-              t.vy *= scale;
-              t.vz *= scale;
+            const desiredSpd = prof.min + ((Math.sin(simTime * 0.35 + t.x * 0.0005) + 1) * 0.5) * (prof.max - prof.min);
+            const currSpd = Math.hypot(nvx, nvy);
+            const blendedSpd = currSpd + (desiredSpd - currSpd) * clamp(dt * 1.5, 0, 1);
+
+            if (currSpd > 0.001) {
+              nvx = (nvx / currSpd) * blendedSpd;
+              nvy = (nvy / currSpd) * blendedSpd;
+            } else {
+              nvx = blendedSpd;
+              nvy = 0;
             }
+
+            t.vx = nvx;
+            t.vy = nvy;
+            t.vz += ((Math.random() - 0.5) * 6 - t.vz) * clamp(dt * 1.5, 0, 1);
+          }
+
+          // Batasi kecepatan total agar tetap stabil secara numerik
+          const rawSpd = Math.hypot(t.vx, t.vy, t.vz);
+          if (rawSpd > MAX_SIM_SPEED && rawSpd > 0) {
+            const scale = MAX_SIM_SPEED / rawSpd;
+            t.vx *= scale;
+            t.vy *= scale;
+            t.vz *= scale;
           }
 
           t.x += t.vx * dt;
           t.y += t.vy * dt;
-          t.z = Math.max(100, Math.min(45000, t.z + t.vz * dt));
+          t.z = clamp(t.z + t.vz * dt, 150, 45000);
 
-          // Pantulkan batas area radar 12 km agar tetap dalam jangkauan pantau
           const maxRange = 11500;
           if (Math.abs(t.x) > maxRange) {
             t.x = Math.sign(t.x) * maxRange;
-            t.vx *= -0.8;
+            t.vx = -t.vx * 0.85;
+            t.burstTargetVx = -t.burstTargetVx * 0.85;
           }
           if (Math.abs(t.y) > maxRange) {
             t.y = Math.sign(t.y) * maxRange;
-            t.vy *= -0.8;
+            t.vy = -t.vy * 0.85;
+            t.burstTargetVy = -t.burstTargetVy * 0.85;
           }
         }
 
-        // Hitung metrik kinematika
         const speed = Math.hypot(t.vx, t.vy, t.vz);
         const ax = (t.vx - prevVx) / dt;
         const ay = (t.vy - prevVy) / dt;
         const az = (t.vz - prevVz) / dt;
         const accelMag = Math.hypot(ax, ay, az);
-        const gLoad = accelMag / G_CONST;
+        const gLoad = clamp(accelMag / G_CONST, 0, MAX_SIM_G);
 
         const heading = (Math.atan2(t.vy, t.vx) * 180) / Math.PI;
         const turnRateDeg = speed > 5 && prevSpeed > 5 ? angleDiffDeg(prevHeading, heading) / dt : 0;
 
-        // Skoring anomali (0 - 100)
         const reasons = [];
         let score = 0;
 
         if (speed > th.speed) {
-          const ratio = Math.min(2, speed / th.speed);
-          score += Math.min(40, Math.round((ratio - 0.75) * 35));
+          const ratio = Math.min(2.2, speed / th.speed);
+          score += Math.min(40, Math.round((ratio - 0.8) * 35));
           reasons.push(`Kecepatan ${speed.toFixed(1)} m/s > ambang ${th.speed} m/s`);
         }
 
         if (gLoad > th.accelG) {
           const ratio = Math.min(2.5, gLoad / th.accelG);
-          score += Math.min(40, Math.round((ratio - 0.75) * 32));
+          score += Math.min(40, Math.round((ratio - 0.8) * 32));
           reasons.push(`Percepatan ${gLoad.toFixed(2)} g > ambang ${th.accelG} g`);
         }
 
         if (turnRateDeg > th.turnDeg) {
           const ratio = Math.min(2.5, turnRateDeg / th.turnDeg);
-          score += Math.min(30, Math.round((ratio - 0.75) * 24));
+          score += Math.min(30, Math.round((ratio - 0.8) * 24));
           reasons.push(`Sudut belok ${turnRateDeg.toFixed(1)} deg/s > ambang ${th.turnDeg} deg/s`);
         }
 
-        // Perubahan ketinggian vertikal tajam
         if (Math.abs(t.vz) > 65) {
           score += 15;
           reasons.push(`Ketinggian berubah vertikal ${t.vz.toFixed(1)} m/s`);
         }
 
-        score = Math.max(0, Math.min(100, score));
+        score = clamp(score, 0, 100);
 
         let status = "NORMAL";
         if (score >= th.score) {
@@ -573,10 +615,9 @@
 
         ctx.clearRect(0, 0, w, h);
 
-        // Lingkaran jarak radar
         ctx.strokeStyle = "#182942";
         ctx.lineWidth = 1;
-        for (let rFrac of [0.25, 0.5, 0.75, 1]) {
+        for (const rFrac of [0.25, 0.5, 0.75, 1]) {
           ctx.beginPath();
           ctx.arc(cx, cy, maxRadiusPx * rFrac, 0, Math.PI * 2);
           ctx.stroke();
@@ -586,7 +627,6 @@
           ctx.fillText(`${Math.round((maxRangeMeters * rFrac) / 1000)}km`, cx + 6, cy - maxRadiusPx * rFrac + 12);
         }
 
-        // Garis sumbu N-S-E-W
         ctx.beginPath();
         ctx.moveTo(cx - maxRadiusPx, cy);
         ctx.lineTo(cx + maxRadiusPx, cy);
@@ -594,7 +634,6 @@
         ctx.lineTo(cx, cy + maxRadiusPx);
         ctx.stroke();
 
-        // Garis sapuan radar
         const sweepAngle = (simTime * 1.1) % (Math.PI * 2);
         const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, maxRadiusPx);
         grad.addColorStop(0, "rgba(56, 189, 248, 0.14)");
@@ -606,7 +645,6 @@
         ctx.closePath();
         ctx.fill();
 
-        // Gambar jejak dan posisi target
         for (const t of targets.values()) {
           const px = cx + t.x * scale;
           const py = cy - t.y * scale;
@@ -615,7 +653,6 @@
             t.status === "ANOMALY" ? "#ef4444" :
             t.status === "WATCH" ? "#f59e0b" : "#22c55e";
 
-          // Jejak lintasan
           if (t.history.length > 1) {
             ctx.beginPath();
             t.history.forEach((pt, idx) => {
@@ -631,8 +668,7 @@
             ctx.globalAlpha = 1;
           }
 
-          // Vektor kecepatan
-          const vScale = 0.18;
+          const vScale = 0.14;
           ctx.beginPath();
           ctx.moveTo(px, py);
           ctx.lineTo(px + t.vx * vScale, py - t.vy * vScale);
@@ -640,7 +676,6 @@
           ctx.lineWidth = 1.5;
           ctx.stroke();
 
-          // Lingkaran target
           ctx.beginPath();
           ctx.arc(px, py, t.id === selectedId ? 8 : 5.5, 0, Math.PI * 2);
           ctx.fillStyle = color;
@@ -652,7 +687,6 @@
             ctx.stroke();
           }
 
-          // Label ID
           ctx.fillStyle = "#e6eefc";
           ctx.font = "11px monospace";
           ctx.fillText(`${t.id} (${Math.round(t.z)}m)`, px + 9, py - 4);
@@ -727,9 +761,9 @@
           x: (Math.random() - 0.5) * 9000,
           y: (Math.random() - 0.5) * 9000,
           z: 4000 + Math.random() * 15000,
-          vx: 320,
-          vy: 240,
-          vz: 85,
+          vx: 120,
+          vy: 90,
+          vz: 20,
           speed: 0,
           accelMag: 0,
           gLoad: 0,
@@ -738,7 +772,10 @@
           status: "NORMAL",
           reasons: [],
           mode: "ANOMALOUS_BURST",
-          modeTimer: 4.5,
+          modeTimer: 2.2,
+          burstTargetVx: 680,
+          burstTargetVy: -540,
+          burstTargetVz: 110,
           history: []
         };
         targets.set(id, newTarget);
@@ -770,7 +807,7 @@
           exported_at: new Date().toISOString(),
           sim_time_s: Number(simTime.toFixed(2)),
           thresholds: getThresholds(),
-          targets: Array.from(targets.values()).map(({ history, ...rest }) => rest)
+          targets: Array.from(targets.values()).map(({ history, burstTargetVx, burstTargetVy, burstTargetVz, ...rest }) => rest)
         };
         downloadFile("sky-anomaly-telemetry.json", JSON.stringify(payload, null, 2), "application/json");
       });
@@ -823,6 +860,9 @@
                 reasons: [],
                 mode: "NORMAL",
                 modeTimer: 3,
+                burstTargetVx: Number(item.vx) || 0,
+                burstTargetVy: Number(item.vy) || 0,
+                burstTargetVz: Number(item.vz) || 0,
                 history: []
               });
             }
@@ -839,7 +879,7 @@
       function tick(nowMs) {
         const rawDt = (nowMs - lastFrameMs) / 1000;
         lastFrameMs = nowMs;
-        const dt = Math.min(0.25, Math.max(0.016, rawDt));
+        const dt = clamp(rawDt, 0.016, 0.12);
 
         if (running) {
           simTime += dt;
