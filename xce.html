@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sky Anomaly & Kinematic Tracker (Fixed Physics)</title>
+  <title>Indonesia Aircraft Anomaly Tracker (No-Camera Engine)</title>
   <style>
     :root {
       --bg: #070b12;
@@ -16,6 +16,8 @@
       --ok: #22c55e;
       --warn: #f59e0b;
       --anom: #ef4444;
+      --land: #15253d;
+      --land-stroke: #2c4a75;
     }
 
     * { box-sizing: border-box; }
@@ -91,14 +93,14 @@
 
     .layout {
       display: grid;
-      grid-template-columns: 1.35fr 1fr;
+      grid-template-columns: 1.4fr 1fr;
       gap: 14px;
       padding: 14px;
-      max-width: 1440px;
+      max-width: 1480px;
       margin: 0 auto;
     }
 
-    @media (max-width: 980px) {
+    @media (max-width: 1000px) {
       .layout { grid-template-columns: 1fr; }
     }
 
@@ -126,8 +128,9 @@
       height: auto;
       display: block;
       border-radius: 8px;
-      background: #050910;
+      background: #06101d;
       border: 1px solid #192840;
+      cursor: crosshair;
     }
 
     .stats {
@@ -168,7 +171,7 @@
     .field input { width: 100%; }
 
     .table-wrap {
-      max-height: 360px;
+      max-height: 340px;
       overflow: auto;
       border: 1px solid var(--border);
       border-radius: 8px;
@@ -216,7 +219,7 @@
       font-size: 0.8rem;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       white-space: pre-wrap;
-      max-height: 210px;
+      max-height: 220px;
       overflow: auto;
     }
 
@@ -230,12 +233,12 @@
 <body>
   <header>
     <div>
-      <h1>SKY ANOMALY &amp; KINEMATIC DETECTOR (NO-CAMERA ENGINE)</h1>
-      <div class="sub">Deteksi anomali gerak objek langit berbasis kinematika (kecepatan, percepatan g, sudut belok, altitude) &amp; telemetri JSON</div>
+      <h1>INDONESIA AIRCRAFT KINEMATIC TRACKER (NO-CAMERA ENGINE)</h1>
+      <div class="sub">Pelacakan &amp; deteksi anomali khusus pesawat di wilayah udara Indonesia (94&deg;E&ndash;142&deg;E, 11&deg;S&ndash;6.5&deg;N)</div>
     </div>
     <div class="controls">
       <button id="btnToggle" class="primary">Pause</button>
-      <button id="btnInject" class="danger">Inject Anomali</button>
+      <button id="btnInject" class="danger">Inject Pesawat Anomali</button>
       <button id="btnExportJson">Export JSON</button>
       <button id="btnExportCsv">Export CSV</button>
       <label style="font-size:0.8rem; color:var(--muted);">
@@ -249,18 +252,18 @@
   <main class="layout">
     <section class="card">
       <div class="card-title">
-        <span>Radar Langit &amp; Lintasan Vektor</span>
+        <span>Peta Wilayah Indonesia &amp; Lintasan Pesawat</span>
         <span id="clockLabel" style="color:var(--text); font-family:monospace;">T+00:00.0s</span>
       </div>
-      <canvas id="radarCanvas" width="760" height="460"></canvas>
+      <canvas id="radarCanvas" width="840" height="480"></canvas>
 
       <div class="stats">
         <div class="stat">
-          <div class="k">Target Aktif</div>
+          <div class="k">Pesawat Aktif</div>
           <div class="v" id="statTargets">0</div>
         </div>
         <div class="stat">
-          <div class="k">Status Anomali</div>
+          <div class="k">Pesawat Anomali</div>
           <div class="v" id="statAnomalies" style="color:var(--anom);">0</div>
         </div>
         <div class="stat">
@@ -274,15 +277,15 @@
       </div>
 
       <div class="note">
-        <strong>Catatan:</strong> Merah = Anomali Kinematika (skor &ge; ambang), Kuning = Pantau/Transisi, Hijau = Pola Gerak Normal. Klik baris target di tabel untuk inspeksi telemetri detail.
+        <strong>Legenda Pesawat:</strong> Merah = Anomali Kinematika (skor &ge; ambang), Kuning = Pantau/Transisi, Hijau = Pola Penerbangan Normal. Klik pesawat di peta atau tabel untuk inspeksi telemetri detail.
       </div>
     </section>
 
     <section class="card">
       <div class="card-title">
-        <span>Parameter Deteksi &amp; Log Target</span>
+        <span>Parameter Deteksi &amp; Log Pesawat</span>
         <select id="filterStatus">
-          <option value="ALL">Semua Target</option>
+          <option value="ALL">Semua Pesawat</option>
           <option value="ANOMALY">Hanya Anomali</option>
           <option value="WATCH">Hanya Watch</option>
           <option value="NORMAL">Hanya Normal</option>
@@ -292,15 +295,15 @@
       <div class="threshold-grid">
         <div class="field">
           <label for="thSpeed">Ambang Kecepatan (m/s)</label>
-          <input id="thSpeed" type="number" value="420" min="50" max="5000" step="10" />
+          <input id="thSpeed" type="number" value="340" min="50" max="2000" step="10" />
         </div>
         <div class="field">
           <label for="thAccel">Ambang Percepatan (g)</label>
-          <input id="thAccel" type="number" value="6.5" min="1" max="100" step="0.5" />
+          <input id="thAccel" type="number" value="4.5" min="0.5" max="50" step="0.5" />
         </div>
         <div class="field">
           <label for="thTurn">Ambang Sudut Belok (&deg;/s)</label>
-          <input id="thTurn" type="number" value="45" min="5" max="360" step="5" />
+          <input id="thTurn" type="number" value="25" min="2" max="360" step="2" />
         </div>
         <div class="field">
           <label for="thScore">Ambang Skor Anomali (0-100)</label>
@@ -312,8 +315,8 @@
         <table>
           <thead>
             <tr>
-              <th>ID</th>
-              <th>Kelas</th>
+              <th>Callsign</th>
+              <th>Tipe Pesawat</th>
               <th>Alt (m)</th>
               <th>Speed (m/s)</th>
               <th>G-Load</th>
@@ -325,15 +328,82 @@
         </table>
       </div>
 
-      <div class="detail-box" id="detailBox">Pilih target pada tabel untuk melihat detail vektor, riwayat anomali, dan alasan skor.</div>
+      <div class="detail-box" id="detailBox">Pilih pesawat pada peta atau tabel untuk melihat koordinat lat/lon, vektor kecepatan, dan alasan skor.</div>
     </section>
   </main>
 
   <script>
     (() => {
       const G_CONST = 9.80665;
-      const MAX_SIM_SPEED = 2200; // Batas atas kecepatan simulasi (m/s) agar tidak meledak
-      const MAX_SIM_G = 45;       // Batas atas G-load simulasi agar tetap realistis
+      const MAX_AIRCRAFT_SPEED = 1150; // m/s batas atas simulasi pesawat
+      const MAX_AIRCRAFT_G = 18;        // g batas atas simulasi pesawat
+
+      // Batas wilayah udara Indonesia
+      const BOUNDS = {
+        minLon: 94.0,
+        maxLon: 142.0,
+        minLat: -11.0,
+        maxLat: 6.5
+      };
+
+      const HUBS = [
+        { code: "CGK", name: "Jakarta", lon: 106.6559, lat: -6.1256 },
+        { code: "SUB", name: "Surabaya", lon: 112.7868, lat: -7.3798 },
+        { code: "DPS", name: "Denpasar", lon: 115.1672, lat: -8.7482 },
+        { code: "UPG", name: "Makassar", lon: 119.5540, lat: -5.0616 },
+        { code: "BPN", name: "Balikpapan", lon: 116.8944, lat: -1.2683 },
+        { code: "MES", name: "Medan", lon: 98.6722, lat: 3.5581 },
+        { code: "DJJ", name: "Jayapura", lon: 140.5164, lat: -2.5769 }
+      ];
+
+      // Poligon penyederhanaan kepulauan utama Indonesia ([lon, lat])
+      const INDONESIA_ISLANDS = [
+        // Sumatra
+        [
+          [95.3, 5.5], [97.4, 4.9], [99.8, 3.8], [102.7, 2.1], [104.5, -0.4],
+          [105.8, -3.5], [105.9, -5.8], [104.2, -5.9], [102.3, -4.1], [100.3, -1.0],
+          [98.1, 1.5], [96.2, 3.8]
+        ],
+        // Jawa
+        [
+          [105.2, -6.5], [106.8, -5.9], [108.6, -6.6], [111.5, -6.8], [114.4, -7.7],
+          [114.5, -8.7], [111.0, -8.3], [107.6, -7.7], [105.5, -6.9]
+        ],
+        // Kalimantan
+        [
+          [108.9, 1.9], [111.5, 1.4], [114.8, 4.2], [117.9, 4.2], [119.0, 1.2],
+          [117.2, -2.5], [115.6, -4.1], [112.0, -3.4], [109.9, -2.9], [108.8, -0.7]
+        ],
+        // Sulawesi
+        [
+          [124.8, 1.7], [123.1, 0.9], [120.5, 1.1], [119.3, -0.5], [118.8, -3.2],
+          [120.4, -5.5], [122.4, -4.3], [121.6, -2.3], [123.5, -1.2], [124.2, -3.8],
+          [123.3, -4.9], [125.1, 0.4]
+        ],
+        // Bali & Nusa Tenggara
+        [
+          [114.5, -8.1], [115.6, -8.2], [115.6, -8.8], [114.5, -8.7]
+        ],
+        [
+          [116.1, -8.2], [119.2, -8.5], [122.9, -8.3], [125.1, -9.6], [123.6, -10.3],
+          [119.8, -8.9], [116.3, -9.0]
+        ],
+        // Maluku & Halmahera
+        [
+          [127.4, 2.2], [128.6, 1.6], [128.1, -0.4], [127.3, 0.5]
+        ],
+        [
+          [126.0, -3.2], [127.2, -3.3], [127.1, -3.8], [126.0, -3.7]
+        ],
+        [
+          [129.8, -3.0], [131.0, -3.3], [130.6, -3.8], [129.5, -3.5]
+        ],
+        // Papua
+        [
+          [131.2, -0.9], [134.1, -0.8], [136.3, -1.6], [138.8, -2.5], [140.9, -2.6],
+          [140.9, -8.8], [138.6, -8.4], [136.2, -4.8], [133.6, -3.9], [132.1, -2.2]
+        ]
+      ];
 
       const canvas = document.getElementById("radarCanvas");
       const ctx = canvas.getContext("2d");
@@ -359,44 +429,68 @@
         detailBox: document.getElementById("detailBox")
       };
 
+      const AIRCRAFT_PROFILES = {
+        "Jetliner-Commercial": { min: 195, max: 255, altMin: 7500, altMax: 12500, anomalyMin: 390, anomalyMax: 680 },
+        "Regional-Turboprop": { min: 95, max: 145, altMin: 2800, altMax: 7200, anomalyMin: 260, anomalyMax: 440 },
+        "Patrol-Jet": { min: 170, max: 280, altMin: 4000, altMax: 13500, anomalyMin: 430, anomalyMax: 850 },
+        "Unidentified-Aircraft": { min: 120, max: 240, altMin: 2500, altMax: 14000, anomalyMin: 480, anomalyMax: 1050 }
+      };
+
       let running = true;
       let simTime = 0;
       let lastFrameMs = performance.now();
       let selectedId = null;
       let externalQueue = [];
-
-      const PROFILE_SPEEDS = {
-        "Balloon/Weather": { min: 6, max: 32, anomalyMin: 80, anomalyMax: 460 },
-        "UAV-Survey": { min: 15, max: 75, anomalyMin: 140, anomalyMax: 520 },
-        "Commercial-Est": { min: 140, max: 255, anomalyMin: 460, anomalyMax: 950 },
-        "Unclassified-A": { min: 40, max: 220, anomalyMin: 520, anomalyMax: 1650 },
-        "Unknown-HighG": { min: 80, max: 260, anomalyMin: 650, anomalyMax: 1950 }
-      };
-
-      const targets = new Map();
+      const aircraftMap = new Map();
 
       function clamp(val, min, max) {
         return Math.max(min, Math.min(max, val));
       }
 
-      function createInitialTargets() {
+      function metersPerDegLat(lat) {
+        return 111132.92 - 559.82 * Math.cos((2 * lat * Math.PI) / 180);
+      }
+
+      function metersPerDegLon(lat) {
+        return 111412.84 * Math.cos((lat * Math.PI) / 180);
+      }
+
+      function geoToCanvas(lon, lat) {
+        const pad = 28;
+        const innerW = canvas.width - pad * 2;
+        const innerH = canvas.height - pad * 2;
+        const x = pad + ((lon - BOUNDS.minLon) / (BOUNDS.maxLon - BOUNDS.minLon)) * innerW;
+        const y = pad + ((BOUNDS.maxLat - lat) / (BOUNDS.maxLat - BOUNDS.minLat)) * innerH;
+        return { x, y };
+      }
+
+      function canvasToGeo(px, py) {
+        const pad = 28;
+        const innerW = canvas.width - pad * 2;
+        const innerH = canvas.height - pad * 2;
+        const lon = BOUNDS.minLon + ((px - pad) / innerW) * (BOUNDS.maxLon - BOUNDS.minLon);
+        const lat = BOUNDS.maxLat - ((py - pad) / innerH) * (BOUNDS.maxLat - BOUNDS.minLat);
+        return { lon, lat };
+      }
+
+      function createInitialAircraft() {
         const seed = [
-          { id: "TRK-101", label: "Balloon/Weather", x: -4500, y: 2200, z: 14500, vx: 14, vy: 5, vz: 0.4, mode: "NORMAL" },
-          { id: "TRK-102", label: "Commercial-Est", x: 6200, y: -3800, z: 9800, vx: -165, vy: 95, vz: 0, mode: "NORMAL" },
-          { id: "TRK-103", label: "UAV-Survey", x: 1200, y: 4100, z: 1600, vx: -28, vy: -22, vz: 2.5, mode: "NORMAL" },
-          { id: "TRK-104", label: "Unclassified-A", x: -2400, y: -2900, z: 7400, vx: 85, vy: 60, vz: 12, mode: "ANOMALOUS_BURST" }
+          { id: "GIA-402", label: "Jetliner-Commercial", lon: 106.85, lat: -6.25, alt: 10200, vx: 185, vy: 45, vz: 0, mode: "NORMAL" },
+          { id: "BTK-618", label: "Jetliner-Commercial", lon: 112.70, lat: -7.35, alt: 11100, vx: -170, vy: -35, vz: 0, mode: "NORMAL" },
+          { id: "WNG-114", label: "Regional-Turboprop", lon: 116.85, lat: -1.45, alt: 5400, vx: 65, vy: -95, vz: 1.5, mode: "NORMAL" },
+          { id: "IDN-09", label: "Patrol-Jet", lon: 121.50, lat: -3.80, alt: 8800, vx: 140, vy: 90, vz: 18, mode: "ANOMALOUS_BURST" }
         ];
 
         for (const s of seed) {
-          targets.set(s.id, {
+          const ac = {
             id: s.id,
             label: s.label,
-            x: s.x,
-            y: s.y,
-            z: s.z,
-            vx: s.vx,
-            vy: s.vy,
-            vz: s.vz,
+            lon: s.lon,
+            lat: s.lat,
+            alt: s.alt,
+            vx: s.vx, // m/s ke timur (+lon)
+            vy: s.vy, // m/s ke utara (+lat)
+            vz: s.vz, // m/s vertikal (+alt)
             speed: Math.hypot(s.vx, s.vy, s.vz),
             accelMag: 0,
             gLoad: 0,
@@ -410,16 +504,18 @@
             burstTargetVy: s.vy,
             burstTargetVz: s.vz,
             history: []
-          });
+          };
+          if (s.mode === "ANOMALOUS_BURST") pickBurstVelocity(ac);
+          aircraftMap.set(s.id, ac);
         }
-        selectedId = "TRK-104";
+        selectedId = "IDN-09";
       }
 
       function getThresholds() {
         return {
-          speed: Math.max(1, Number(ui.thSpeed.value) || 420),
-          accelG: Math.max(0.1, Number(ui.thAccel.value) || 6.5),
-          turnDeg: Math.max(1, Number(ui.thTurn.value) || 45),
+          speed: Math.max(1, Number(ui.thSpeed.value) || 340),
+          accelG: Math.max(0.1, Number(ui.thAccel.value) || 4.5),
+          turnDeg: Math.max(1, Number(ui.thTurn.value) || 25),
           score: clamp(Number(ui.thScore.value) || 60, 10, 100)
         };
       }
@@ -429,26 +525,25 @@
         return Math.abs(diff);
       }
 
-      function pickBurstVelocity(t) {
-        const prof = PROFILE_SPEEDS[t.label] || PROFILE_SPEEDS["Unclassified-A"];
+      function pickBurstVelocity(ac) {
+        const prof = AIRCRAFT_PROFILES[ac.label] || AIRCRAFT_PROFILES["Unidentified-Aircraft"];
         const targetSpd = prof.anomalyMin + Math.random() * (prof.anomalyMax - prof.anomalyMin);
-        const currHeading = Math.atan2(t.vy, t.vx);
-        // Manuver belok tajam + percepatan terukur
-        const deltaHeading = (Math.random() < 0.5 ? -1 : 1) * (0.65 + Math.random() * 1.45);
+        const currHeading = Math.atan2(ac.vy, ac.vx);
+        const deltaHeading = (Math.random() < 0.5 ? -1 : 1) * (0.55 + Math.random() * 1.15);
         const nextHeading = currHeading + deltaHeading;
-        const horizSpd = targetSpd * (0.85 + Math.random() * 0.14);
-        const vz = (Math.random() - 0.5) * 160;
+        const horizSpd = targetSpd * (0.88 + Math.random() * 0.11);
+        const vz = (Math.random() - 0.5) * 140;
 
-        t.burstTargetVx = Math.cos(nextHeading) * horizSpd;
-        t.burstTargetVy = Math.sin(nextHeading) * horizSpd;
-        t.burstTargetVz = vz;
+        ac.burstTargetVx = Math.cos(nextHeading) * horizSpd;
+        ac.burstTargetVy = Math.sin(nextHeading) * horizSpd;
+        ac.burstTargetVz = vz;
       }
 
-      function stepTarget(t, dt, th) {
-        const extIdx = externalQueue.findIndex((item) => item.id === t.id);
-        const prevVx = t.vx;
-        const prevVy = t.vy;
-        const prevVz = t.vz;
+      function stepAircraft(ac, dt, th) {
+        const extIdx = externalQueue.findIndex((item) => item.id === ac.id);
+        const prevVx = ac.vx;
+        const prevVy = ac.vy;
+        const prevVz = ac.vz;
         const prevSpeed = Math.hypot(prevVx, prevVy, prevVz);
         const prevHeading = (Math.atan2(prevVy, prevVx) * 180) / Math.PI;
 
@@ -456,57 +551,59 @@
           const pkt = externalQueue.splice(extIdx, 1)[0];
           const pDt = clamp(Number(pkt.dt) || dt, 0.05, 5);
           if (typeof pkt.vx === "number" && typeof pkt.vy === "number") {
-            t.vx = pkt.vx;
-            t.vy = pkt.vy;
-            t.vz = typeof pkt.vz === "number" ? pkt.vz : t.vz;
-            t.x += t.vx * pDt;
-            t.y += t.vy * pDt;
-            t.z = Math.max(0, t.z + t.vz * pDt);
-          } else if (typeof pkt.x === "number" && typeof pkt.y === "number") {
-            t.vx = (pkt.x - t.x) / pDt;
-            t.vy = (pkt.y - t.y) / pDt;
-            t.vz = typeof pkt.z === "number" ? (pkt.z - t.z) / pDt : t.vz;
-            t.x = pkt.x;
-            t.y = pkt.y;
-            t.z = Math.max(0, typeof pkt.z === "number" ? pkt.z : t.z);
+            ac.vx = pkt.vx;
+            ac.vy = pkt.vy;
+            ac.vz = typeof pkt.vz === "number" ? pkt.vz : ac.vz;
+            ac.lon += (ac.vx * pDt) / metersPerDegLon(ac.lat);
+            ac.lat += (ac.vy * pDt) / metersPerDegLat(ac.lat);
+            ac.alt = Math.max(0, ac.alt + ac.vz * pDt);
+          } else if (typeof pkt.lon === "number" && typeof pkt.lat === "number") {
+            const dx = (pkt.lon - ac.lon) * metersPerDegLon(ac.lat);
+            const dy = (pkt.lat - ac.lat) * metersPerDegLat(ac.lat);
+            ac.vx = dx / pDt;
+            ac.vy = dy / pDt;
+            ac.vz = typeof pkt.alt === "number" ? (pkt.alt - ac.alt) / pDt : ac.vz;
+            ac.lon = pkt.lon;
+            ac.lat = pkt.lat;
+            ac.alt = Math.max(0, typeof pkt.alt === "number" ? pkt.alt : ac.alt);
           }
-          if (pkt.label) t.label = pkt.label;
+          if (pkt.label) ac.label = pkt.label;
           dt = pDt;
         } else {
-          t.modeTimer -= dt;
-          if (t.modeTimer <= 0) {
-            if (t.mode === "ANOMALOUS_BURST") {
-              t.mode = "NORMAL";
-              t.modeTimer = 3.5 + Math.random() * 5.5;
+          ac.modeTimer -= dt;
+          if (ac.modeTimer <= 0) {
+            if (ac.mode === "ANOMALOUS_BURST") {
+              ac.mode = "NORMAL";
+              ac.modeTimer = 4 + Math.random() * 6;
             } else {
-              const burstChance = t.label === "Unknown-HighG" ? 0.55 : t.label === "Unclassified-A" ? 0.35 : 0.14;
+              const burstChance = ac.label === "Unidentified-Aircraft" ? 0.45 : ac.label === "Patrol-Jet" ? 0.25 : 0.12;
               if (Math.random() < burstChance) {
-                t.mode = "ANOMALOUS_BURST";
-                t.modeTimer = 1.6 + Math.random() * 2.2;
-                pickBurstVelocity(t);
+                ac.mode = "ANOMALOUS_BURST";
+                ac.modeTimer = 1.6 + Math.random() * 2.0;
+                pickBurstVelocity(ac);
               } else {
-                t.modeTimer = 3 + Math.random() * 5;
+                ac.modeTimer = 3.5 + Math.random() * 5.5;
               }
             }
           }
 
-          if (t.mode === "ANOMALOUS_BURST") {
-            const blend = clamp(dt * 4.2, 0, 1);
-            t.vx += (t.burstTargetVx - t.vx) * blend;
-            t.vy += (t.burstTargetVy - t.vy) * blend;
-            t.vz += (t.burstTargetVz - t.vz) * blend;
+          const prof = AIRCRAFT_PROFILES[ac.label] || AIRCRAFT_PROFILES["Unidentified-Aircraft"];
+
+          if (ac.mode === "ANOMALOUS_BURST") {
+            const blend = clamp(dt * 3.8, 0, 1);
+            ac.vx += (ac.burstTargetVx - ac.vx) * blend;
+            ac.vy += (ac.burstTargetVy - ac.vy) * blend;
+            ac.vz += (ac.burstTargetVz - ac.vz) * blend;
           } else {
-            const prof = PROFILE_SPEEDS[t.label] || PROFILE_SPEEDS["Unclassified-A"];
-            // Belok perlahan & variasi kecepatan alami dalam rentang kelasnya
-            const turnDrift = (Math.random() - 0.5) * 0.35 * dt;
+            const turnDrift = (Math.random() - 0.5) * 0.22 * dt;
             const cosD = Math.cos(turnDrift);
             const sinD = Math.sin(turnDrift);
-            let nvx = t.vx * cosD - t.vy * sinD;
-            let nvy = t.vx * sinD + t.vy * cosD;
+            let nvx = ac.vx * cosD - ac.vy * sinD;
+            let nvy = ac.vx * sinD + ac.vy * cosD;
 
-            const desiredSpd = prof.min + ((Math.sin(simTime * 0.35 + t.x * 0.0005) + 1) * 0.5) * (prof.max - prof.min);
+            const desiredSpd = prof.min + ((Math.sin(simTime * 0.3 + ac.lon * 0.4) + 1) * 0.5) * (prof.max - prof.min);
             const currSpd = Math.hypot(nvx, nvy);
-            const blendedSpd = currSpd + (desiredSpd - currSpd) * clamp(dt * 1.5, 0, 1);
+            const blendedSpd = currSpd + (desiredSpd - currSpd) * clamp(dt * 1.4, 0, 1);
 
             if (currSpd > 0.001) {
               nvx = (nvx / currSpd) * blendedSpd;
@@ -516,46 +613,45 @@
               nvy = 0;
             }
 
-            t.vx = nvx;
-            t.vy = nvy;
-            t.vz += ((Math.random() - 0.5) * 6 - t.vz) * clamp(dt * 1.5, 0, 1);
+            ac.vx = nvx;
+            ac.vy = nvy;
+            ac.vz += ((Math.random() - 0.5) * 4 - ac.vz) * clamp(dt * 1.4, 0, 1);
           }
 
-          // Batasi kecepatan total agar tetap stabil secara numerik
-          const rawSpd = Math.hypot(t.vx, t.vy, t.vz);
-          if (rawSpd > MAX_SIM_SPEED && rawSpd > 0) {
-            const scale = MAX_SIM_SPEED / rawSpd;
-            t.vx *= scale;
-            t.vy *= scale;
-            t.vz *= scale;
+          const rawSpd = Math.hypot(ac.vx, ac.vy, ac.vz);
+          if (rawSpd > MAX_AIRCRAFT_SPEED && rawSpd > 0) {
+            const scale = MAX_AIRCRAFT_SPEED / rawSpd;
+            ac.vx *= scale;
+            ac.vy *= scale;
+            ac.vz *= scale;
           }
 
-          t.x += t.vx * dt;
-          t.y += t.vy * dt;
-          t.z = clamp(t.z + t.vz * dt, 150, 45000);
+          ac.lon += (ac.vx * dt) / metersPerDegLon(ac.lat);
+          ac.lat += (ac.vy * dt) / metersPerDegLat(ac.lat);
+          ac.alt = clamp(ac.alt + ac.vz * dt, 500, 22000);
 
-          const maxRange = 11500;
-          if (Math.abs(t.x) > maxRange) {
-            t.x = Math.sign(t.x) * maxRange;
-            t.vx = -t.vx * 0.85;
-            t.burstTargetVx = -t.burstTargetVx * 0.85;
+          // Pantul halus dalam batas wilayah udara Indonesia
+          if (ac.lon < BOUNDS.minLon + 0.6 || ac.lon > BOUNDS.maxLon - 0.6) {
+            ac.lon = clamp(ac.lon, BOUNDS.minLon + 0.6, BOUNDS.maxLon - 0.6);
+            ac.vx = -ac.vx * 0.9;
+            ac.burstTargetVx = -ac.burstTargetVx * 0.9;
           }
-          if (Math.abs(t.y) > maxRange) {
-            t.y = Math.sign(t.y) * maxRange;
-            t.vy = -t.vy * 0.85;
-            t.burstTargetVy = -t.burstTargetVy * 0.85;
+          if (ac.lat < BOUNDS.minLat + 0.6 || ac.lat > BOUNDS.maxLat - 0.6) {
+            ac.lat = clamp(ac.lat, BOUNDS.minLat + 0.6, BOUNDS.maxLat - 0.6);
+            ac.vy = -ac.vy * 0.9;
+            ac.burstTargetVy = -ac.burstTargetVy * 0.9;
           }
         }
 
-        const speed = Math.hypot(t.vx, t.vy, t.vz);
-        const ax = (t.vx - prevVx) / dt;
-        const ay = (t.vy - prevVy) / dt;
-        const az = (t.vz - prevVz) / dt;
+        const speed = Math.hypot(ac.vx, ac.vy, ac.vz);
+        const ax = (ac.vx - prevVx) / dt;
+        const ay = (ac.vy - prevVy) / dt;
+        const az = (ac.vz - prevVz) / dt;
         const accelMag = Math.hypot(ax, ay, az);
-        const gLoad = clamp(accelMag / G_CONST, 0, MAX_SIM_G);
+        const gLoad = clamp(accelMag / G_CONST, 0, MAX_AIRCRAFT_G);
 
-        const heading = (Math.atan2(t.vy, t.vx) * 180) / Math.PI;
-        const turnRateDeg = speed > 5 && prevSpeed > 5 ? angleDiffDeg(prevHeading, heading) / dt : 0;
+        const heading = (Math.atan2(ac.vy, ac.vx) * 180) / Math.PI;
+        const turnRateDeg = speed > 10 && prevSpeed > 10 ? angleDiffDeg(prevHeading, heading) / dt : 0;
 
         const reasons = [];
         let score = 0;
@@ -578,9 +674,9 @@
           reasons.push(`Sudut belok ${turnRateDeg.toFixed(1)} deg/s > ambang ${th.turnDeg} deg/s`);
         }
 
-        if (Math.abs(t.vz) > 65) {
+        if (Math.abs(ac.vz) > 45) {
           score += 15;
-          reasons.push(`Ketinggian berubah vertikal ${t.vz.toFixed(1)} m/s`);
+          reasons.push(`Ketinggian berubah vertikal ${ac.vz.toFixed(1)} m/s`);
         }
 
         score = clamp(score, 0, 100);
@@ -592,178 +688,229 @@
           status = "WATCH";
         }
 
-        t.speed = speed;
-        t.accelMag = accelMag;
-        t.gLoad = gLoad;
-        t.turnRateDeg = turnRateDeg;
-        t.anomalyScore = score;
-        t.status = status;
-        t.reasons = reasons;
+        ac.speed = speed;
+        ac.accelMag = accelMag;
+        ac.gLoad = gLoad;
+        ac.turnRateDeg = turnRateDeg;
+        ac.anomalyScore = score;
+        ac.status = status;
+        ac.reasons = reasons;
 
-        t.history.push({ x: t.x, y: t.y, z: t.z, status });
-        if (t.history.length > 55) t.history.shift();
+        ac.history.push({ lon: ac.lon, lat: ac.lat, alt: ac.alt, status });
+        if (ac.history.length > 60) ac.history.shift();
       }
 
-      function drawRadar() {
+      function drawIndonesiaMap() {
         const w = canvas.width;
         const h = canvas.height;
-        const cx = w / 2;
-        const cy = h / 2;
-        const maxRadiusPx = Math.min(w, h) * 0.44;
-        const maxRangeMeters = 12000;
-        const scale = maxRadiusPx / maxRangeMeters;
-
         ctx.clearRect(0, 0, w, h);
 
-        ctx.strokeStyle = "#182942";
+        // Gratikul bujur & lintang
+        ctx.strokeStyle = "#122238";
         ctx.lineWidth = 1;
-        for (const rFrac of [0.25, 0.5, 0.75, 1]) {
-          ctx.beginPath();
-          ctx.arc(cx, cy, maxRadiusPx * rFrac, 0, Math.PI * 2);
-          ctx.stroke();
+        ctx.font = "10px monospace";
+        ctx.fillStyle = "#5b769c";
 
-          ctx.fillStyle = "#5d7499";
-          ctx.font = "11px monospace";
-          ctx.fillText(`${Math.round((maxRangeMeters * rFrac) / 1000)}km`, cx + 6, cy - maxRadiusPx * rFrac + 12);
+        for (let lon = 96; lon <= 140; lon += 4) {
+          const p1 = geoToCanvas(lon, BOUNDS.maxLat);
+          const p2 = geoToCanvas(lon, BOUNDS.minLat);
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+          ctx.fillText(`${lon}°E`, p1.x + 3, p1.y + 12);
         }
 
+        for (let lat = -10; lat <= 6; lat += 2) {
+          const p1 = geoToCanvas(BOUNDS.minLon, lat);
+          const p2 = geoToCanvas(BOUNDS.maxLon, lat);
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+          const label = lat === 0 ? "0° EQ" : lat > 0 ? `${lat}°N` : `${Math.abs(lat)}°S`;
+          ctx.fillText(label, p1.x + 4, p1.y - 3);
+        }
+
+        // Garis khatulistiwa tegas
+        const eq1 = geoToCanvas(BOUNDS.minLon, 0);
+        const eq2 = geoToCanvas(BOUNDS.maxLon, 0);
+        ctx.save();
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.28)";
+        ctx.setLineDash([5, 4]);
         ctx.beginPath();
-        ctx.moveTo(cx - maxRadiusPx, cy);
-        ctx.lineTo(cx + maxRadiusPx, cy);
-        ctx.moveTo(cx, cy - maxRadiusPx);
-        ctx.lineTo(cx, cy + maxRadiusPx);
+        ctx.moveTo(eq1.x, eq1.y);
+        ctx.lineTo(eq2.x, eq2.y);
         ctx.stroke();
+        ctx.restore();
 
-        const sweepAngle = (simTime * 1.1) % (Math.PI * 2);
-        const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, maxRadiusPx);
-        grad.addColorStop(0, "rgba(56, 189, 248, 0.14)");
-        grad.addColorStop(1, "rgba(56, 189, 248, 0.0)");
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.arc(cx, cy, maxRadiusPx, sweepAngle - 0.35, sweepAngle);
-        ctx.closePath();
-        ctx.fill();
+        // Gambar kepulauan Indonesia
+        ctx.fillStyle = "#15253d";
+        ctx.strokeStyle = "#2c4a75";
+        ctx.lineWidth = 1.25;
 
-        for (const t of targets.values()) {
-          const px = cx + t.x * scale;
-          const py = cy - t.y * scale;
+        for (const poly of INDONESIA_ISLANDS) {
+          if (!poly.length) continue;
+          ctx.beginPath();
+          poly.forEach(([lon, lat], idx) => {
+            const pt = geoToCanvas(lon, lat);
+            if (idx === 0) ctx.moveTo(pt.x, pt.y);
+            else ctx.lineTo(pt.x, pt.y);
+          });
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
 
+        // Titik hub bandara utama
+        for (const hub of HUBS) {
+          const pt = geoToCanvas(hub.lon, hub.lat);
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 2.5, 0, Math.PI * 2);
+          ctx.fillStyle = "#7dd3fc";
+          ctx.fill();
+          ctx.fillStyle = "#8fa3c4";
+          ctx.font = "10px monospace";
+          ctx.fillText(hub.code, pt.x + 5, pt.y + 3);
+        }
+      }
+
+      function drawAircraft() {
+        drawIndonesiaMap();
+
+        for (const ac of aircraftMap.values()) {
+          const pt = geoToCanvas(ac.lon, ac.lat);
           const color =
-            t.status === "ANOMALY" ? "#ef4444" :
-            t.status === "WATCH" ? "#f59e0b" : "#22c55e";
+            ac.status === "ANOMALY" ? "#ef4444" :
+            ac.status === "WATCH" ? "#f59e0b" : "#22c55e";
 
-          if (t.history.length > 1) {
+          // Jejak lintasan
+          if (ac.history.length > 1) {
             ctx.beginPath();
-            t.history.forEach((pt, idx) => {
-              const hx = cx + pt.x * scale;
-              const hy = cy - pt.y * scale;
-              if (idx === 0) ctx.moveTo(hx, hy);
-              else ctx.lineTo(hx, hy);
+            ac.history.forEach((hPt, idx) => {
+              const p = geoToCanvas(hPt.lon, hPt.lat);
+              if (idx === 0) ctx.moveTo(p.x, p.y);
+              else ctx.lineTo(p.x, p.y);
             });
             ctx.strokeStyle = color;
-            ctx.globalAlpha = 0.55;
-            ctx.lineWidth = t.id === selectedId ? 2.5 : 1.5;
+            ctx.globalAlpha = 0.65;
+            ctx.lineWidth = ac.id === selectedId ? 2.5 : 1.5;
             ctx.stroke();
             ctx.globalAlpha = 1;
           }
 
-          const vScale = 0.14;
-          ctx.beginPath();
-          ctx.moveTo(px, py);
-          ctx.lineTo(px + t.vx * vScale, py - t.vy * vScale);
-          ctx.strokeStyle = "#38bdf8";
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
+          // Simbol arah pesawat
+          const headingRad = Math.atan2(-ac.vy, ac.vx); // canvas y ke bawah
+          ctx.save();
+          ctx.translate(pt.x, pt.y);
+          ctx.rotate(headingRad);
 
+          const size = ac.id === selectedId ? 10 : 8;
           ctx.beginPath();
-          ctx.arc(px, py, t.id === selectedId ? 8 : 5.5, 0, Math.PI * 2);
+          ctx.moveTo(size, 0);
+          ctx.lineTo(-size * 0.75, -size * 0.65);
+          ctx.lineTo(-size * 0.35, 0);
+          ctx.lineTo(-size * 0.75, size * 0.65);
+          ctx.closePath();
           ctx.fillStyle = color;
           ctx.fill();
 
-          if (t.id === selectedId) {
+          if (ac.id === selectedId) {
             ctx.strokeStyle = "#ffffff";
-            ctx.lineWidth = 1.5;
+            ctx.lineWidth = 1.4;
             ctx.stroke();
           }
+          ctx.restore();
 
           ctx.fillStyle = "#e6eefc";
           ctx.font = "11px monospace";
-          ctx.fillText(`${t.id} (${Math.round(t.z)}m)`, px + 9, py - 4);
+          ctx.fillText(`${ac.id} (${Math.round(ac.alt)}m)`, pt.x + 11, pt.y - 5);
         }
       }
 
       function renderUI() {
         const filter = ui.filterStatus.value;
-        const allTargets = Array.from(targets.values());
-        const anomalies = allTargets.filter((t) => t.status === "ANOMALY");
-        const maxSpeed = allTargets.reduce((m, t) => Math.max(m, t.speed), 0);
-        const maxG = allTargets.reduce((m, t) => Math.max(m, t.gLoad), 0);
+        const all = Array.from(aircraftMap.values());
+        const anomalies = all.filter((ac) => ac.status === "ANOMALY");
+        const maxSpeed = all.reduce((m, ac) => Math.max(m, ac.speed), 0);
+        const maxG = all.reduce((m, ac) => Math.max(m, ac.gLoad), 0);
 
         ui.clockLabel.textContent = `T+${simTime.toFixed(1)}s`;
-        ui.statTargets.textContent = String(allTargets.length);
+        ui.statTargets.textContent = String(all.length);
         ui.statAnomalies.textContent = String(anomalies.length);
         ui.statMaxSpeed.textContent = maxSpeed.toFixed(1);
         ui.statMaxG.textContent = `${maxG.toFixed(2)} g`;
 
-        const visible = allTargets.filter((t) => filter === "ALL" || t.status === filter);
+        const visible = all.filter((ac) => filter === "ALL" || ac.status === filter);
         ui.targetTableBody.innerHTML = "";
 
-        for (const t of visible) {
+        for (const ac of visible) {
           const tr = document.createElement("tr");
-          if (t.id === selectedId) tr.style.background = "rgba(56, 189, 248, 0.12)";
+          if (ac.id === selectedId) tr.style.background = "rgba(56, 189, 248, 0.12)";
           tr.style.cursor = "pointer";
           tr.addEventListener("click", () => {
-            selectedId = t.id;
+            selectedId = ac.id;
             renderUI();
+            drawAircraft();
           });
 
           const badgeClass =
-            t.status === "ANOMALY" ? "badge-anom" :
-            t.status === "WATCH" ? "badge-warn" : "badge-ok";
+            ac.status === "ANOMALY" ? "badge-anom" :
+            ac.status === "WATCH" ? "badge-warn" : "badge-ok";
 
           tr.innerHTML = `
-            <td><strong>${t.id}</strong></td>
-            <td>${t.label}</td>
-            <td>${Math.round(t.z)}</td>
-            <td>${t.speed.toFixed(1)}</td>
-            <td>${t.gLoad.toFixed(2)}g</td>
-            <td><strong>${t.anomalyScore}</strong></td>
-            <td><span class="badge ${badgeClass}">${t.status}</span></td>
+            <td><strong>${ac.id}</strong></td>
+            <td>${ac.label}</td>
+            <td>${Math.round(ac.alt)}</td>
+            <td>${ac.speed.toFixed(1)}</td>
+            <td>${ac.gLoad.toFixed(2)}g</td>
+            <td><strong>${ac.anomalyScore}</strong></td>
+            <td><span class="badge ${badgeClass}">${ac.status}</span></td>
           `;
           ui.targetTableBody.appendChild(tr);
         }
 
-        const sel = targets.get(selectedId) || visible[0];
+        const sel = aircraftMap.get(selectedId) || visible[0];
         if (sel) {
           ui.detailBox.textContent = JSON.stringify({
-            id: sel.id,
-            kelas: sel.label,
+            callsign: sel.id,
+            tipe_pesawat: sel.label,
             status: sel.status,
             skor_anomali: sel.anomalyScore,
-            posisi_m: { x: Math.round(sel.x), y: Math.round(sel.y), altitude_z: Math.round(sel.z) },
-            kecepatan_ms: { vx: Number(sel.vx.toFixed(2)), vy: Number(sel.vy.toFixed(2)), vz: Number(sel.vz.toFixed(2)), total: Number(sel.speed.toFixed(2)) },
+            koordinat_indonesia: {
+              lon: Number(sel.lon.toFixed(4)),
+              lat: Number(sel.lat.toFixed(4)),
+              altitude_m: Math.round(sel.alt)
+            },
+            kecepatan_ms: {
+              vx_timur: Number(sel.vx.toFixed(2)),
+              vy_utara: Number(sel.vy.toFixed(2)),
+              vz_vertikal: Number(sel.vz.toFixed(2)),
+              total: Number(sel.speed.toFixed(2))
+            },
             percepatan_g: Number(sel.gLoad.toFixed(3)),
             sudut_belok_deg_per_s: Number(sel.turnRateDeg.toFixed(2)),
-            alasan_deteksi: sel.reasons.length ? sel.reasons : ["Dalam batas kinematika normal"]
+            alasan_deteksi: sel.reasons.length ? sel.reasons : ["Dalam batas penerbangan normal"]
           }, null, 2);
         } else {
-          ui.detailBox.textContent = "Tidak ada target yang cocok dengan filter.";
+          ui.detailBox.textContent = "Tidak ada pesawat yang cocok dengan filter.";
         }
       }
 
-      function injectAnomaly() {
-        const idx = targets.size + 101;
-        const id = `TRK-${idx}`;
-        const newTarget = {
+      function injectAircraftAnomaly() {
+        const idx = aircraftMap.size + 1;
+        const id = `UNK-ID-${idx}`;
+        const lon = 98 + Math.random() * 38;
+        const lat = -8 + Math.random() * 12;
+        const ac = {
           id,
-          label: "Unknown-HighG",
-          x: (Math.random() - 0.5) * 9000,
-          y: (Math.random() - 0.5) * 9000,
-          z: 4000 + Math.random() * 15000,
-          vx: 120,
-          vy: 90,
-          vz: 20,
+          label: "Unidentified-Aircraft",
+          lon,
+          lat,
+          alt: 6500 + Math.random() * 9000,
+          vx: 190,
+          vy: -110,
+          vz: 15,
           speed: 0,
           accelMag: 0,
           gLoad: 0,
@@ -773,14 +920,15 @@
           reasons: [],
           mode: "ANOMALOUS_BURST",
           modeTimer: 2.2,
-          burstTargetVx: 680,
-          burstTargetVy: -540,
-          burstTargetVz: 110,
+          burstTargetVx: 560,
+          burstTargetVy: 420,
+          burstTargetVz: 95,
           history: []
         };
-        targets.set(id, newTarget);
+        aircraftMap.set(id, ac);
         selectedId = id;
         renderUI();
+        drawAircraft();
       }
 
       function downloadFile(filename, content, mime) {
@@ -793,42 +941,67 @@
         URL.revokeObjectURL(url);
       }
 
+      canvas.addEventListener("click", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        const cx = (e.clientX - rect.left) * scaleX;
+        const cy = (e.clientY - rect.top) * scaleY;
+
+        let nearestId = null;
+        let bestDist = 18;
+        for (const ac of aircraftMap.values()) {
+          const p = geoToCanvas(ac.lon, ac.lat);
+          const d = Math.hypot(p.x - cx, p.y - cy);
+          if (d < bestDist) {
+            bestDist = d;
+            nearestId = ac.id;
+          }
+        }
+        if (nearestId) {
+          selectedId = nearestId;
+          renderUI();
+          drawAircraft();
+        }
+      });
+
       ui.btnToggle.addEventListener("click", () => {
         running = !running;
         ui.btnToggle.textContent = running ? "Pause" : "Resume";
         lastFrameMs = performance.now();
       });
 
-      ui.btnInject.addEventListener("click", injectAnomaly);
+      ui.btnInject.addEventListener("click", injectAircraftAnomaly);
       ui.filterStatus.addEventListener("change", renderUI);
 
       ui.btnExportJson.addEventListener("click", () => {
         const payload = {
+          region: "Indonesia",
           exported_at: new Date().toISOString(),
           sim_time_s: Number(simTime.toFixed(2)),
           thresholds: getThresholds(),
-          targets: Array.from(targets.values()).map(({ history, burstTargetVx, burstTargetVy, burstTargetVz, ...rest }) => rest)
+          aircraft: Array.from(aircraftMap.values()).map(({ history, burstTargetVx, burstTargetVy, burstTargetVz, ...rest }) => rest)
         };
-        downloadFile("sky-anomaly-telemetry.json", JSON.stringify(payload, null, 2), "application/json");
+        downloadFile("indonesia-aircraft-telemetry.json", JSON.stringify(payload, null, 2), "application/json");
       });
 
       ui.btnExportCsv.addEventListener("click", () => {
-        const rows = ["id,label,status,anomaly_score,x_m,y_m,alt_m,speed_ms,g_load,turn_deg_s"];
-        for (const t of targets.values()) {
+        const rows = ["id,label,status,anomaly_score,lon,lat,alt_m,speed_ms,g_load,turn_deg_s"];
+        for (const ac of aircraftMap.values()) {
           rows.push([
-            t.id,
-            `"${t.label.replace(/"/g, '""')}"`,
-            t.status,
-            t.anomalyScore,
-            t.x.toFixed(1),
-            t.y.toFixed(1),
-            t.z.toFixed(1),
-            t.speed.toFixed(2),
-            t.gLoad.toFixed(3),
-            t.turnRateDeg.toFixed(2)
+            ac.id,
+            `"${ac.label.replace(/"/g, '""')}"`,
+            ac.status,
+            ac.anomalyScore,
+            ac.lon.toFixed(4),
+            ac.lat.toFixed(4),
+            ac.alt.toFixed(1),
+            ac.speed.toFixed(2),
+            ac.gLoad.toFixed(3),
+            ac.turnRateDeg.toFixed(2)
           ].join(","));
         }
-        downloadFile("sky-anomaly-telemetry.csv", rows.join("\n"), "text/csv");
+        downloadFile("indonesia-aircraft-telemetry.csv", rows.join("\n"), "text/csv");
       });
 
       ui.btnImportTrigger.addEventListener("click", () => ui.fileImport.click());
@@ -838,16 +1011,16 @@
         try {
           const text = await file.text();
           const parsed = JSON.parse(text);
-          const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed.targets) ? parsed.targets : [];
+          const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed.aircraft) ? parsed.aircraft : Array.isArray(parsed.targets) ? parsed.targets : [];
           for (const item of list) {
             if (!item || !item.id) continue;
-            if (!targets.has(item.id)) {
-              targets.set(item.id, {
+            if (!aircraftMap.has(item.id)) {
+              aircraftMap.set(item.id, {
                 id: item.id,
-                label: item.label || "External-Feed",
-                x: Number(item.x) || 0,
-                y: Number(item.y) || 0,
-                z: Number(item.z) || 5000,
+                label: item.label || "Jetliner-Commercial",
+                lon: Number(item.lon) || 106.85,
+                lat: Number(item.lat) || -6.25,
+                alt: Number(item.alt) || 10000,
                 vx: Number(item.vx) || 0,
                 vy: Number(item.vy) || 0,
                 vz: Number(item.vz) || 0,
@@ -869,6 +1042,7 @@
             externalQueue.push(item);
           }
           renderUI();
+          drawAircraft();
         } catch (err) {
           alert("Format JSON tidak valid: " + err.message);
         } finally {
@@ -884,18 +1058,18 @@
         if (running) {
           simTime += dt;
           const th = getThresholds();
-          for (const t of targets.values()) {
-            stepTarget(t, dt, th);
+          for (const ac of aircraftMap.values()) {
+            stepAircraft(ac, dt, th);
           }
-          drawRadar();
+          drawAircraft();
           renderUI();
         }
 
         requestAnimationFrame(tick);
       }
 
-      createInitialTargets();
-      drawRadar();
+      createInitialAircraft();
+      drawAircraft();
       renderUI();
       requestAnimationFrame(tick);
     })();
